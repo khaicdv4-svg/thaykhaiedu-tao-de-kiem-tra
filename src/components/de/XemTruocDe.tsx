@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ListChecks, Pencil } from 'lucide-react';
 import { ChuPhanSo as PS } from '@/components/de/ChuPhanSo';
-import { NHAN_LUA_CHON, chiSoHinhChuaGan, dapAnHienThi, laDienChoCham, laPhanCauTach, moRongChoCham, tachDeBaiTheoKhung, nhanCau, soDongTraLoi, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
+import { NHAN_LUA_CHON, chiSoHinhChuaGan, dapAnHienThi, gomNhomTracNghiem, laDienChoCham, laPhanCauTach, moRongChoCham, tachDeBaiTheoKhung, nhanCau, soDongTraLoi, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
 import { useAuth } from '@/core/contexts/AuthContext';
 
 const fmt = (x: number) => String(x).replace('.', ',');
@@ -98,6 +98,27 @@ function MotCau({ c, maMon, tiep = false }: { c: CauDe; maMon: string; tiep?: bo
           (c.yNho ?? c.luaChon.map((_, i) => String.fromCharCode(97 + i))).map((y, i) => (
             <div key={y} className="pl-3 flex justify-between gap-4"><span>{y}) <PS chu={c.luaChon[i] ?? ''} /></span><span className="shrink-0">Đ / S</span></div>
           ))
+        ) : c.dang === 'NOI' ? (
+          <table className="w-full border-collapse text-[15px] mt-1">
+            <thead><tr><th className="border border-black p-1 w-1/2">Cột A</th><th className="border border-black p-1 w-1/2">Cột B</th></tr></thead>
+            <tbody>
+              {c.luaChon.filter((x) => x.includes('::')).map((x, idx) => {
+                const [a, b] = x.split('::').map((v) => v.trim());
+                return (
+                  <tr key={idx}>
+                    <td className="border border-black p-1">{idx + 1}. <PS chu={a ?? ''} /></td>
+                    <td className="border border-black p-1">{String.fromCharCode(97 + idx)}) <PS chu={b ?? ''} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : c.dang === 'SAP_XEP' ? (
+          <div className="pl-3 space-y-1">
+            {c.luaChon.filter((x) => x.trim()).map((buoc, idx) => (
+              <div key={idx}>[ &nbsp; ] <PS chu={buoc.trim()} /></div>
+            ))}
+          </div>
         ) : nhieuY ? <LuoiY y={nhieuY.y} datTinh={nhieuY.datTinh} /> : c.hinhThuc === 'TN' ? <PhuongAn c={c} /> : <DongCham n={soDongTraLoi(c, maMon)} cao={maMon === 'TOAN' ? 32 : 29} />}
       </div>
     </div>
@@ -195,15 +216,48 @@ export function XemTruocDe({ de, truong, tenMon, phut, congCu, tieuDe = 'Xem tr�
             {!chiPhan && <div className="text-center font-bold pt-2">HẾT ĐỀ</div>}
           </div>
         ) : tab === 'de' ? (
-          <div>{cau.map((c, i) => (
-            <div key={c.khoa} id={`xem-${c.khoa}`}>
-              {congCu && <ThanhSuaCau c={c} cc={congCu} />}
-              <MotCau c={c} maMon={de.ma_mon} tiep={noiTiep(cau, i)} />
-            </div>
-          ))}<div className="text-center font-bold pt-2">HẾT ĐỀ</div></div>
+          <div>
+            {(() => {
+              const cauTN = cau.filter((c) => c.hinhThuc === 'TN');
+              const cauTL = cau.filter((c) => c.hinhThuc === 'TL');
+              const nhomTN = gomNhomTracNghiem(cauTN);
+              const hienNhom = nhomTN.length > 1 || nhomTN.some((g) => g.dang !== 'NLC');
+              const dsRender = hienNhom ? [...nhomTN.flatMap((g) => g.cau), ...cauTL] : cau;
+              if (!hienNhom) {
+                return dsRender.map((c, i) => (
+                  <div key={c.khoa} id={`xem-${c.khoa}`}>
+                    {congCu && <ThanhSuaCau c={c} cc={congCu} />}
+                    <MotCau c={c} maMon={de.ma_mon} tiep={noiTiep(dsRender, i)} />
+                  </div>
+                ));
+              }
+              return (
+                <>
+                  {nhomTN.map((g) => (
+                    <div key={g.dang} className="space-y-1">
+                      <div className="italic pt-1">{g.loiDan}</div>
+                      {g.cau.map((c, i) => (
+                        <div key={c.khoa} id={`xem-${c.khoa}`}>
+                          {congCu && <ThanhSuaCau c={c} cc={congCu} />}
+                          <MotCau c={c} maMon={de.ma_mon} tiep={noiTiep(g.cau, i)} />
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  {cauTL.map((c, i) => (
+                    <div key={c.khoa} id={`xem-${c.khoa}`}>
+                      {congCu && <ThanhSuaCau c={c} cc={congCu} />}
+                      <MotCau c={c} maMon={de.ma_mon} tiep={noiTiep(cauTL, i)} />
+                    </div>
+                  ))}
+                </>
+              );
+            })()}
+            <div className="text-center font-bold pt-2">HẾT ĐỀ</div>
+          </div>
         ) : (
           <table className="w-full border-collapse text-[16px]">
-            <thead><tr><th className="border border-black p-1 w-16">Câu</th><th className="border border-black p-1">Đáp án, hướng dẫn chấm</th><th className="border border-black p-1 w-16">Điểm</th></tr></thead>
+            <thead><tr><th className="border border-black p-1 w-16">Câu</th><th className="border border-black p-1">Đáp án và hướng dẫn chấm</th><th className="border border-black p-1 w-24">Điểm tối đa</th></tr></thead>
             <tbody>
               {tv && tv.baiDocThanhTieng.map((b, i) => (
                 <tr key={`tt-${i}`} className="align-top">
@@ -219,8 +273,13 @@ export function XemTruocDe({ de, truong, tenMon, phut, congCu, tieuDe = 'Xem tr�
                   <tr key={c.khoa} className="align-top">
                     <td className="border border-black p-1 text-center">{nhanCau(c).replace(/^Câu /, '')}</td>
                     <td className="border border-black p-1.5 leading-[1.5]">
-                      {da && <div>{lamRo && <b>Đáp án: </b>}{lamRo ? <b><PS chu={da} /></b> : <PS chu={da} />}</div>}
-                      {lamRo && c.huongDanCham.trim() && <div className="font-bold mt-1">Cách chấm:</div>}
+                      {da && (
+                        <div>
+                          {lamRo && <b>Đáp án tham khảo: </b>}
+                          {dong(da).map((d, i) => <div key={i} className={lamRo ? 'pl-3' : ''}><PS chu={d} /></div>)}
+                        </div>
+                      )}
+                      {lamRo && c.huongDanCham.trim() && <div className="font-bold mt-1">Hướng dẫn chấm:</div>}
                       {(c.hinhThuc === 'TL') && dong(c.huongDanCham).map((d, i) => <div key={i} className={lamRo ? 'pl-3' : ''}><PS chu={d} /></div>)}
                     </td>
                     <td className="border border-black p-1 text-center">{fmt(c.diem)}</td>

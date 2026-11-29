@@ -29,12 +29,16 @@ export const TEN_KIEU_HINH: Record<KieuHinhKem, string> = {
   TIA_SO: 'Tia số',
 };
 
+export type VaiTroHinh = 'BAT_BUOC' | 'HO_TRO' | 'KHONG';
+
 export interface MinhChungCau {
   baiHoc: string;
   tuan: number | null;
   /** Ví dụ "tr. 45" hoặc "tr. 45–46". Để trống nếu chưa đối chiếu. */
   trangSgk: string;
   ghiChu: string;
+  /** Vai trò hình: dữ kiện bắt buộc, hỗ trợ tình huống, hay không cần hình. */
+  vaiTroHinh?: VaiTroHinh;
   /** Hình kèm theo yêu cầu cho câu này (đặc tả cũ chưa có: coi như không cần). */
   hinhKem?: KieuHinhKem;
   /** Mô tả ngắn hình cần có, ví dụ "4 góc nhọn, vuông, tù, bẹt". */

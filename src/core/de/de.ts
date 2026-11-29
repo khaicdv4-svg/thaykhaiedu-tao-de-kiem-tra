@@ -9,7 +9,7 @@
  */
 
 import type { DangCau, HinhThucCau, KyKiemTra, MucDo } from '@/types/matrix-template';
-import { xepDongTheoCau, type DacTa, type KieuHinhKem } from '@/core/dac-ta/dac-ta';
+import { xepDongTheoCau, type DacTa, type KieuHinhKem, type VaiTroHinh } from '@/core/dac-ta/dac-ta';
 import { kiemDinhTiengViet, taoNoiDungTiengVietRong, type NoiDungTiengViet } from '@/core/de/tieng-viet';
 import type { KyKiemTraBaiDoc } from '@/core/reading-passages/quy-dinh';
 import { kiemTraDangBai } from '@/core/de/dang-bai';
@@ -30,6 +30,71 @@ export const TRANG_THAI_NHAP: TrangThaiDe[] = ['BAN_NHAP', 'CAN_KIEM_TRA', 'CO_L
 export const TRANG_THAI_KHOA: TrangThaiDe[] = ['SAN_SANG_DUYET', 'DANG_THAM_DINH', 'DA_DUYET_CHEO', 'DA_XAC_NHAN_TO', 'CHO_BGH_DUYET', 'DA_DUYET', 'DA_PHAT_HANH', 'DA_LUU_TRU'];
 
 export const NHAN_LUA_CHON = ['A', 'B', 'C', 'D'] as const;
+
+export function soPhuongAnNlcTheoLop(lop?: number | null): 3 | 4 {
+  return lop !== undefined && lop !== null && lop >= 1 && lop <= 3 ? 3 : 4;
+}
+
+export function nhanLuaChonTheoLop(lop?: number | null): readonly string[] {
+  return soPhuongAnNlcTheoLop(lop) === 3 ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+}
+
+export const LOI_DAN_NHOM_TN: Record<string, string> = {
+  NLC: 'Khoanh vào chữ cái trước đáp án đúng.',
+  DS: 'Ghi Đ hoặc S vào ô trước mỗi nhận định.',
+  NOI: 'Nối mỗi nội dung ở cột A với nội dung phù hợp ở cột B.',
+  SAP_XEP: 'Ghi số thứ tự vào ô để sắp xếp các bước cho đúng.',
+  DIEN: 'Điền từ hoặc số thích hợp vào chỗ chấm.',
+  TLN: 'Trả lời ngắn gọn các câu hỏi sau.',
+};
+
+/** Đảo thứ tự phương án NLC và tự động cập nhật chữ cái đáp án đúng theo vị trí mới. */
+export function daoPhuongAnCau(c: CauDe, thuTuMoi: number[]): CauDe {
+  const cu = c.dapAn.trim().toUpperCase();
+  const idxCu = (NHAN_LUA_CHON as readonly string[]).indexOf(cu);
+  const luaChonMoi = thuTuMoi.map((i) => c.luaChon[i] ?? '');
+  const idxMoi = idxCu >= 0 ? thuTuMoi.indexOf(idxCu) : -1;
+  return {
+    ...c,
+    luaChon: luaChonMoi,
+    dapAn: idxMoi >= 0 ? NHAN_LUA_CHON[idxMoi] : c.dapAn,
+  };
+}
+
+export interface NhomTracNghiem {
+  dang: DangCau | 'KHAC';
+  loiDan: string;
+  cau: CauDe[];
+}
+
+/** Gom các câu trắc nghiệm cùng dạng đứng liền nhau, chỉ hiện nhóm có câu. */
+export function gomNhomTracNghiem(cauTN: CauDe[]): NhomTracNghiem[] {
+  const thuTuDang: (DangCau | 'KHAC')[] = [];
+  const nhom = new Map<DangCau | 'KHAC', CauDe[]>();
+  for (const c of cauTN) {
+    const d: DangCau | 'KHAC' = c.dang ?? 'NLC';
+    if (!nhom.has(d)) {
+      thuTuDang.push(d);
+      nhom.set(d, []);
+    }
+    nhom.get(d)!.push(c);
+  }
+  return thuTuDang.map((d) => ({
+    dang: d,
+    loiDan: LOI_DAN_NHOM_TN[d] ?? 'Trả lời các câu hỏi sau.',
+    cau: nhom.get(d)!,
+  }));
+}
+
+/** Kiểm tra việc gom nhóm theo dạng có làm đổi thứ tự câu đã khóa trong ma trận không. */
+export function kiemTraXungDotGomNhom(cauTN: CauDe[]): string | null {
+  const goc = cauTN.map((c) => c.khoa);
+  const sauGom = gomNhomTracNghiem(cauTN).flatMap((g) => g.cau.map((c) => c.khoa));
+  const doi = goc.some((k, i) => sauGom[i] !== k);
+  if (!doi) return null;
+  const thuTuMoi = gomNhomTracNghiem(cauTN).flatMap((g) => g.cau.map((c) => nhanCau(c))).join(', ');
+  return `Gom nhóm theo dạng trắc nghiệm sẽ đổi thứ tự hiển thị câu thành: ${thuTuMoi}. Giáo viên xác nhận giữ thứ tự gom nhóm hay giữ nguyên vị trí ma trận.`;
+}
 
 /** Hình đi kèm câu hỏi: ảnh đã thu nhỏ, chuyển đen trắng, lưu ngay trong đề dưới dạng data URL. `anh` rỗng là khung hình chờ ảnh. */
 export interface HinhCau {
@@ -69,7 +134,7 @@ export interface NoiDungCau {
 export interface DeVietLuaChon { deBai: string; huongDanCham: string }
 
 /** Yêu cầu hình lấy từ đặc tả (không sửa ở bước tạo đề). */
-export interface YeuCauHinh { kieu: Exclude<KieuHinhKem, 'KHONG'>; moTa: string }
+export interface YeuCauHinh { kieu: Exclude<KieuHinhKem, 'KHONG'>; moTa: string; vaiTro?: VaiTroHinh }
 
 export interface CauDe extends NoiDungCau {
   khoa: string;
@@ -181,14 +246,16 @@ export function laPhanCauTach(c: Pick<CauDe, 'cau'> & Partial<Pick<CauDe, 'khoa'
 // Dựng đề
 // ---------------------------------------------------------------------------
 
-function luaChonMau(dang: DangCau | null, yNho: string[] | null): string[] {
-  if (dang === 'NLC') return ['', '', '', ''];
+function luaChonMau(dang: DangCau | null, yNho: string[] | null, lop?: number | null): string[] {
+  if (dang === 'NLC') return Array.from({ length: soPhuongAnNlcTheoLop(lop) }, () => '');
   if (dang === 'DS') return (yNho ?? ['a', 'b', 'c', 'd']).map(() => '');
+  if (dang === 'NOI') return ['::', '::'];
+  if (dang === 'SAP_XEP') return ['', '', ''];
   return [];
 }
 
 /** Mỗi dòng đặc tả thành một câu trống của đề. Phần nội dung để trống, không tự đoán. */
-export function taoDeTuDacTa(dacTa: DacTa, phienBanDacTa: number, noiDungCu: Record<string, NoiDungCau> = {}, tiengVietCu?: NoiDungTiengViet): DeKiemTra {
+export function taoDeTuDacTa(dacTa: DacTa, phienBanDacTa: number, noiDungCu: Record<string, NoiDungCau> = {}, tiengVietCu?: NoiDungTiengViet, lop?: number | null): DeKiemTra {
   return {
     ...(dacTa.ma_mon === 'TIENG_VIET' ? { tiengViet: tiengVietCu ?? taoNoiDungTiengVietRong() } : {}),
     loai: 'DE',
@@ -204,8 +271,8 @@ export function taoDeTuDacTa(dacTa: DacTa, phienBanDacTa: number, noiDungCu: Rec
       dang: r.dang,
       diem: r.diem,
       yccd: r.yccd,
-      ...(r.hinhKem && r.hinhKem !== 'KHONG' ? { yeuCauHinh: { kieu: r.hinhKem, moTa: r.moTaHinh ?? '' } } : {}),
-      ...(noiDungCu[r.khoa] ?? { ...NOI_DUNG_RONG, luaChon: luaChonMau(r.dang, r.yNho) }),
+      ...(r.hinhKem && r.hinhKem !== 'KHONG' ? { yeuCauHinh: { kieu: r.hinhKem, moTa: r.moTaHinh ?? '', ...(r.vaiTroHinh ? { vaiTro: r.vaiTroHinh } : {}) } } : {}),
+      ...(noiDungCu[r.khoa] ?? { ...NOI_DUNG_RONG, luaChon: luaChonMau(r.dang, r.yNho, lop) }),
     })),
   };
 }
@@ -415,36 +482,63 @@ export function demCauConTrong<T extends Pick<CauDe, 'cau' | 'khoa' | 'deBai'>>(
   return nhomOTheoCau(cau).filter((ds) => ds.some((c) => !c.deBai.trim())).length;
 }
 
-function kiemDinhMotCau(c: CauDe): string[] {
+function kiemDinhMotCau(c: CauDe, lop?: number | null): string[] {
   const loi: string[] = [];
   const t = nhanCau(c);
   if (!c.deBai.trim()) loi.push(`${t}: chưa có đề bài.`);
   const hinh = c.hinh ?? [];
   if (hinh.length > TOI_DA_HINH_MOT_CAU) loi.push(`${t}: tối đa ${TOI_DA_HINH_MOT_CAU} hình mỗi câu.`);
   hinh.forEach((h, i) => { if (!h.anh) loi.push(`${t}: khung hình ${i + 1} chưa có ảnh.`); });
+  if (c.yeuCauHinh && c.yeuCauHinh.vaiTro !== 'HO_TRO' && !hinh.some((h) => h.anh)) {
+    loi.push(`${t}: hình là dữ kiện bắt buộc nhưng chưa có ảnh.`);
+  }
   if (hinh.some((h) => h.anh && (!DAU_ANH.test(h.anh) || h.anh.length > TOI_DA_KY_TU_MOT_HINH))) loi.push(`${t}: có hình không đúng định dạng hoặc quá nặng. Thêm lại hình (PNG hoặc JPG).`);
   for (const so of new Set(soKhungTrongDeBai(c.deBai))) if (so < 1 || so > hinh.length) loi.push(`${t}: đề bài có [Hình ${so}] nhưng câu chưa có khung hình số ${so}.`);
 
   if (c.dang === 'NLC') {
-    if (c.luaChon.length !== 4 || c.luaChon.some((x) => !x.trim())) loi.push(`${t}: cần đủ 4 phương án A, B, C, D.`);
-    else if (new Set(c.luaChon.map(chuanHoa)).size < 4) loi.push(`${t}: có phương án trùng nhau.`);
-    if (!(NHAN_LUA_CHON as readonly string[]).includes(c.dapAn.trim().toUpperCase())) loi.push(`${t}: đáp án phải là A, B, C hoặc D.`);
+    const nhan = nhanLuaChonTheoLop(lop);
+    const soCan = nhan.length;
+    const co = c.luaChon.filter((x) => x.trim());
+    if (c.luaChon.length !== soCan || co.length !== soCan) {
+      loi.push(`${t}${lop ? ` – lớp ${lop}` : ''} hiện có ${co.length} phương án; cần đủ ${nhan.join(', ')}.`);
+    } else if (new Set(c.luaChon.map(chuanHoa)).size < soCan) {
+      loi.push(`${t}: có phương án trùng nhau.`);
+    }
+    if (!nhan.includes(c.dapAn.trim().toUpperCase())) {
+      loi.push(`${t}: đáp án phải là ${nhan.slice(0, -1).join(', ')} hoặc ${nhan[nhan.length - 1]}.`);
+    }
   } else if (c.dang === 'DS') {
     const soY = c.yNho?.length ?? c.luaChon.length;
     if (c.luaChon.length !== soY || c.luaChon.some((x) => !x.trim())) loi.push(`${t}: cần nội dung đủ ${soY} ý để chọn Đúng/Sai.`);
     const kyTu = Array.from(c.dapAn.replace(/[\s,;]/g, '').toUpperCase());
     if (kyTu.length !== soY || kyTu.some((k) => k !== 'Đ' && k !== 'S')) loi.push(`${t}: đáp án cần ${soY} ký tự Đ hoặc S, ví dụ "ĐSĐS".`);
+  } else if (c.dang === 'NOI') {
+    const cap = c.luaChon.filter((x) => x.includes('::') && x.split('::').every((v) => v.trim()));
+    if (cap.length < 2) loi.push(`${t}: dạng nối cặp cần ít nhất 2 cặp (định dạng "Cột A :: Cột B").`);
+    if (!c.dapAn.trim()) loi.push(`${t}: chưa có đáp án các cặp nối đúng.`);
+  } else if (c.dang === 'SAP_XEP') {
+    const buoc = c.luaChon.filter((x) => x.trim());
+    if (buoc.length < 2) loi.push(`${t}: dạng sắp xếp cần ít nhất 2 bước/mục.`);
+    if (!c.dapAn.trim()) loi.push(`${t}: chưa có đáp án thứ tự đúng.`);
   } else if (c.dang === 'VIET') {
     if (!c.huongDanCham.trim()) loi.push(`${t}: bài viết cần hướng dẫn chấm (các ý cho điểm).`);
   } else {
-    if (!c.dapAn.trim()) loi.push(`${t}: chưa có đáp án.`);
+    if (!c.dapAn.trim()) loi.push(`${t}: còn thiếu nội dung đáp án${c.hinhThuc === 'TL' ? ' (đáp án tham khảo)' : ''}.`);
     // Trắc nghiệm chưa rõ dạng (nối, điền, chọn…): lựa chọn là tùy chọn, nhưng đã nhập thì phải đủ để chọn
     const coChu = c.luaChon.filter((x) => x.trim());
     if (c.hinhThuc === 'TN' && coChu.length === 1) loi.push(`${t}: có lựa chọn nhưng mới nhập một phương án.`);
   }
 
-  if (c.hinhThuc === 'TL' && c.dang !== 'VIET' && !c.huongDanCham.trim() && c.diem > 0.5) {
-    loi.push(`${t}: câu ${String(c.diem).replace(".", ",")} điểm cần hướng dẫn chấm chia điểm.`);
+  if (c.hinhThuc === 'TL' && c.dang !== 'VIET') {
+    if (!c.huongDanCham.trim() && c.diem > 0.5) {
+      loi.push(`${t}: câu ${String(c.diem).replace('.', ',')} điểm cần hướng dẫn chấm chia điểm.`);
+    }
+    const mBuoc = /nêu\s+(?:đủ\s+)?(\d+|hai|ba|bốn|năm)\s+bước/i.exec(c.huongDanCham);
+    if (mBuoc && c.dapAn.trim()) {
+      const can = docSo(mBuoc[1]);
+      const co = c.dapAn.split(/\n+|(?=\(\d+\))|(?=Bước\s+\d+)/i).map((x) => x.trim()).filter(Boolean).length;
+      if (can > 1 && co < can) loi.push(`${t}: còn thiếu nội dung đáp án đủ ${can} bước.`);
+    }
   }
   return loi;
 }
@@ -454,6 +548,8 @@ export interface TuyChonKiemDinhDe {
   phienBanDacTaMoiNhat?: number;
   /** Đề Tiếng Việt làm theo phần: chỉ kiểm tra câu và bài đọc của phần này (không xét tổng điểm cả đề). */
   phan?: 'docHieu' | 'thanhTieng' | 'viet';
+  /** Khối lớp của đề (1–5) để kiểm tra đúng số phương án A–C (lớp 1–3) hoặc A–D (lớp 4–5). */
+  lop?: number | null;
 }
 
 /** Câu (khóa) thuộc phần nào của đề Tiếng Việt. */
@@ -664,6 +760,7 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
   const loi: string[] = [];
   const canhBao: string[] = [];
 
+  if (tuyChon.lop === null) loi.push('Chưa xác định khối lớp của đề. Vui lòng chọn khối lớp trước khi kiểm định.');
   if (de.ma_mon !== dacTa.ma_mon || de.ky_kiem_tra !== dacTa.ky_kiem_tra) loi.push('Đề không cùng môn hoặc kì với đặc tả.');
   if (tuyChon.phienBanDacTaMoiNhat != null && de.phien_ban_dac_ta < tuyChon.phienBanDacTaMoiNhat) {
     loi.push(`Đề đang kế thừa đặc tả phiên bản ${de.phien_ban_dac_ta}, đã có phiên bản ${tuyChon.phienBanDacTaMoiNhat} mới hơn. Hãy cập nhật đề theo đặc tả mới.`);
@@ -701,7 +798,9 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
     if (tong !== 10) loi.push(`Tổng điểm của đề là ${tong}, cần đúng 10.`);
   }
 
-  for (const c of xepDongTheoCau(de.cau)) loi.push(...kiemDinhMotCau(c));
+  for (const c of xepDongTheoCau(de.cau)) loi.push(...kiemDinhMotCau(c, tuyChon.lop));
+  const xungDotNhom = kiemTraXungDotGomNhom(xepDongTheoCau(de.cau).filter((c) => c.hinhThuc === 'TN'));
+  if (xungDotNhom) canhBao.push(xungDotNhom);
   const canhBaoBieuDiem: string[] = [];
   loi.push(...kiemTraBieuDiemDe(de, canhBaoBieuDiem));
   canhBao.push(...canhBaoBieuDiem);

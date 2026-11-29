@@ -14,8 +14,8 @@ export type MucDo = 1 | 2 | 3;
 /** TN: trắc nghiệm (gồm NLC, Đ/S, TLN, nối, điền); TL: tự luận / thực hành. */
 export type HinhThucCau = 'TN' | 'TL';
 
-/** NLC: nhiều lựa chọn; DS: đúng sai; TLN: trả lời ngắn; VIET: bài viết Tiếng Việt. */
-export type DangCau = 'NLC' | 'DS' | 'TLN' | 'NOI' | 'DIEN' | 'VIET';
+/** NLC: nhiều lựa chọn; DS: đúng sai; TLN: trả lời ngắn; NOI: nối cặp; DIEN: điền khuyết; SAP_XEP: sắp xếp thứ tự; VIET: bài viết Tiếng Việt. */
+export type DangCau = 'NLC' | 'DS' | 'TLN' | 'NOI' | 'DIEN' | 'SAP_XEP' | 'VIET';
 
 /** Kiểu bố cục khi trình bày (xem mục 2 của README). */
 export type BoCucMaTran = 'TOAN_HINH_THUC_MUC' | 'BAI_MUC_TN_TL' | 'TIENG_VIET_3_PHAN';

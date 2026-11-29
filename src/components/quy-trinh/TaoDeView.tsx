@@ -26,11 +26,13 @@ import { DANH_SACH_KY, type KyDung } from '@/core/matrix/dung-tu-chuong-trinh';
 import { xepDongTheoCau, type DacTa } from '@/core/dac-ta/dac-ta';
 import { cauTrenDiaChi, cuonToiCau, docHoSoDe, duongDanCau, luuHoSoDe } from '@/core/ho-so-de/ho-so-de';
 import { ThanhHoSoDe, nutCheDo } from '@/components/ui/ThanhHoSoDe';
+import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
 import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
+  nhanLuaChonTheoLop,
   cauDaXong,
   chenKhungVaoDeBai,
   soKhungTrongDeBai,
@@ -124,6 +126,7 @@ async function goiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolea
  * hoanChinh: xem cả đề như bản in, sửa câu nào thì mở đúng phần, xuất Word, gửi duyệt.
  */
 export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
+  const { khoiLamViec } = useAuth();
   const [maMon, setMaMon] = useState('TOAN');
   const [ky, setKy] = useState<KyDung>('CUOI_HK1');
   // Chỉ nạp sau khi đọc hồ sơ đề (môn, kì), tránh nạp nhầm môn mặc định rồi ghi đè
@@ -520,7 +523,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
 
   const kiemTra = (): KetQuaKiemDinhDe | null => {
     if (!dacTaBan || !de) return null;
-    const kq = kiemDinhDe(dacTaBan.duLieu, de, { phienBanDacTaMoiNhat: dacTaBan.phienBan ?? undefined, phan: phanKiem });
+    const kq = kiemDinhDe(dacTaBan.duLieu, de, { phienBanDacTaMoiNhat: dacTaBan.phienBan ?? undefined, phan: phanKiem, lop: khoiLamViec });
     setKetQua(kq);
     setTrangThai((t) => trangThaiDeSauKiemDinh(t, kq));
     return kq;
@@ -850,7 +853,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                         </div>
                       ) : c.hinhThuc === 'TN' ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {NHAN_LUA_CHON.map((n, i) => (
+                          {(c.dang === 'NLC' ? nhanLuaChonTheoLop(khoiLamViec) : NHAN_LUA_CHON).map((n, i) => (
                             <label key={n} className="flex items-center gap-2 text-xs text-slate-500">
                               <span className="w-6 font-semibold text-slate-700">{n}.</span>
                               <input aria-label={`Phương án ${n} ${nhanCau(c)}`} className={o} placeholder={c.dang === 'NLC' ? '' : 'nếu có'} value={c.luaChon[i] ?? ''} onChange={(e) => suaLuaChon(c, i, e.target.value)} />
@@ -861,11 +864,11 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
 
                       {c.dang !== 'VIET' && (
                         <label className="block text-xs text-slate-500">
-                          {c.dang === 'NLC' ? 'Đáp án (A, B, C hoặc D)' : c.dang === 'DS' ? 'Đáp án (Đ hoặc S theo từng ý, ví dụ ĐSĐS)' : 'Đáp án'}
+                          {c.dang === 'NLC' ? `Đáp án (${nhanLuaChonTheoLop(khoiLamViec).join(', ')})` : c.dang === 'DS' ? 'Đáp án (Đ hoặc S theo từng ý, ví dụ ĐSĐS)' : 'Đáp án'}
                           {c.dang === 'NLC' ? (
                             <select aria-label={`Đáp án ${nhanCau(c)}`} className={`${o} mt-0.5 sm:w-32`} value={c.dapAn} onChange={(e) => suaCau(c.khoa, { dapAn: e.target.value })}>
                               <option value="">Chọn…</option>
-                              {NHAN_LUA_CHON.map((n) => <option key={n} value={n}>{n}</option>)}
+                              {nhanLuaChonTheoLop(khoiLamViec).map((n) => <option key={n} value={n}>{n}</option>)}
                             </select>
                           ) : (
                             <input aria-label={`Đáp án ${nhanCau(c)}`} className={`${o} mt-0.5 ${c.dapAn.trim() ? '' : 'border-amber-400 bg-amber-50'}`} value={c.dapAn} onChange={(e) => suaCau(c.khoa, { dapAn: e.target.value })} />
@@ -985,7 +988,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                     <div key={`${cb.khoa}-${idx}`} className="rounded-lg border border-amber-200 bg-white p-3 space-y-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex-1 min-w-60">
-                          <span className="font-medium text-slate-900">{cb.cauLienQuan.join(' ↔ ')}:</span>{' '}
+                          <span className="font-medium text-slate-900">{cb.cauLienQuan.join(' → ')}:</span>{' '}
                           <span className="text-slate-800">{cb.tomTat}</span>
                         </div>
                         <button type="button" className={nutPhu} onClick={() => moCau(cb.khoa)}>Sửa câu này</button>

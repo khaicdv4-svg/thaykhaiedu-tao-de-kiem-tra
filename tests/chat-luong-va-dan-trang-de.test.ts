@@ -77,7 +77,8 @@ describe('Sửa lỗi biểu điểm và kiểm tra số học', () => {
     const xml = new TextDecoder().decode((await docTepTrongZip(buf.buffer, 'word/document.xml')) ?? new Uint8Array());
     expect(xml).toContain('Mỗi câu khoanh đúng được 1 điểm');
     expect(xml).not.toContain('Mỗi câu khoanh đúng được 0,5 điểm');
-    expect(xml).toContain('Ý trả lời được chấp nhận');
+    expect(xml).toContain('Đáp án và hướng dẫn chấm');
+    expect(xml).toContain('Điểm tối đa');
     expect(xml).toContain('Học sinh diễn đạt tương đương mà đúng ý vẫn cho đủ điểm');
   });
 

@@ -28,9 +28,15 @@ const HUONG_DAN_KIEU: Record<string, string> = {
   TIA_SO: 'Kiểu hình giáo viên yêu cầu: tia số có vạch chia đều, số ghi dưới vạch, mũi tên ở đầu tia.',
 };
 
-export function loiNhacVeHinh(p: { tenMon: string; deBai: string; luaChon: string[]; moTa: string; kieu?: string }): string {
+export function loiNhacVeHinh(p: { tenMon: string; deBai: string; luaChon: string[]; moTa: string; kieu?: string; khoi?: number }): string {
+  const khoi = p.khoi ?? 4;
+  const quyTacTuoi = khoi <= 3
+    ? 'Lớp 1–3: vật quen thuộc, đường nét rõ, ít chi tiết cạnh tranh, nhãn ngắn A, B, C.'
+    : 'Lớp 4–5: có thể dùng hình so sánh, sơ đồ, bảng, biểu đồ rõ trục và nhãn.';
   const lc = p.luaChon.some((x) => x.trim()) ? `\nCác phương án (chỉ để biết hình cần thể hiện gì, KHÔNG vẽ đáp án): ${p.luaChon.map((x, i) => `${'ABCD'[i] ?? i + 1}. ${x}`).join(' | ')}` : '';
-  return `Môn ${p.tenMon}, lớp 4.
+  return `Môn ${p.tenMon}, lớp ${khoi}.
+${quyTacTuoi}
+Quy tắc thêm: nếu nhận dạng/so sánh, dùng nhãn trung tính A, B, C… và giữ cùng tỉ lệ kích thước; không tự bịa số liệu, địa giới bản đồ; không dùng màu làm dấu hiệu duy nhất khi in đen trắng.
 Đề bài (bỏ qua các dòng dạng [Hình n], đó chỉ là vị trí chèn hình): ${p.deBai.replace(/\[Hình\s*\d+\]/gi, '').trim()}${lc}
 ${p.moTa.trim() ? `Mô tả của giáo viên về hình cần vẽ: ${p.moTa.trim()}` : 'Giáo viên không mô tả thêm: hãy tự xác định hình cần vẽ từ đề bài.'}
 ${p.kieu && HUONG_DAN_KIEU[p.kieu] ? HUONG_DAN_KIEU[p.kieu] + '\n' : ''}Vẽ hình.`;
