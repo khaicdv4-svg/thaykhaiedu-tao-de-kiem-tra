@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gopBaiSgk, TOI_DA_BAI_SGK } from '@/core/chuong-trinh/sach';
+import { gopBaiSgk, locBaiSgkTheoTen, TOI_DA_BAI_SGK } from '@/core/chuong-trinh/sach';
 
 const bai = (soBai: string, trangTu: number, trangDen: number, noiDung = 'Nội dung bài.') => ({ soBai, ten: `Bài ${soBai}`, trangTu, trangDen, noiDung });
 
@@ -16,5 +16,26 @@ describe('gopBaiSgk', () => {
   });
   it('trả chuỗi rỗng khi không có bài phù hợp', () => {
     expect(gopBaiSgk([bai('1', 5, 6)], 50, 52)).toBe('');
+  });
+});
+
+describe('locBaiSgkTheoTen', () => {
+  const ds = [
+    { soBai: '12', ten: 'Các số có nhiều chữ số', trangTu: 42, trangDen: 45, noiDung: 'Nội dung bài 12' },
+    { soBai: '13', ten: 'So sánh các số có nhiều chữ số', trangTu: 46, trangDen: 48, noiDung: 'Nội dung bài 13' },
+    { soBai: '14', ten: 'Làm tròn số', trangTu: 49, trangDen: 51, noiDung: '   ' },
+  ];
+  it('khớp theo số bài khi đặc tả ghi số bài', () => {
+    const kq = locBaiSgkTheoTen(ds, 'Bài 12. Các số có nhiều chữ số');
+    expect(kq).toHaveLength(1);
+    expect(kq[0].soBai).toBe('12');
+  });
+  it('khớp theo tên bài khi không có số bài', () => {
+    const kq = locBaiSgkTheoTen(ds, 'So sánh các số có nhiều chữ số');
+    expect(kq).toHaveLength(1);
+    expect(kq[0].soBai).toBe('13');
+  });
+  it('bỏ qua bài chưa có nội dung chữ', () => {
+    expect(locBaiSgkTheoTen(ds, 'Bài 14. Làm tròn số')).toEqual([]);
   });
 });

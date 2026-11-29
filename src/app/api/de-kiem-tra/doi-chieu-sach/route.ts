@@ -3,6 +3,7 @@ import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.re
 import { nguCanhChoCau } from '@/lib/repositories/sach.repository';
 import { HE_THONG_DOI_CHIEU_SACH, docKetQuaDoiChieu, loiNhacDoiChieu } from '@/core/chuong-trinh/sach';
 import { TEN_MON } from '@/core/chuong-trinh/mon';
+import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
 
 export const maxDuration = 120;
 
@@ -22,7 +23,8 @@ export async function POST(req: NextRequest) {
     if (!c.deBai?.trim()) return NextResponse.json({ error: 'Câu chưa có đề bài để đối chiếu.' }, { status: 400 });
     const tt = await trangThaiViecAI('SOAN_DE');
     if (!tt.daCauHinh) return NextResponse.json({ error: `Chưa dùng được AI: ${tt.lyDo ?? 'chưa cấu hình'}` }, { status: 503 });
-    const ngu = await nguCanhChoCau(b.mon, 4, { baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', tuan: typeof d.tuan === 'number' ? d.tuan : null });
+    const khoi = await layKhoiLamViec();
+    const ngu = await nguCanhChoCau(b.mon, khoi, { baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', tuan: typeof d.tuan === 'number' ? d.tuan : null });
     if (!ngu.sgk.trim() && !ngu.sgv.trim()) return NextResponse.json({ error: `Chưa có trang sách làm căn cứ để đối chiếu. ${ngu.thieu.filter((x) => !/không bắt buộc/.test(x)).join(' ')}`, thieu: ngu.thieu }, { status: 422 });
     const noiDung = loiNhacDoiChieu({ tenMon: TEN_MON[b.mon], dang: d.dang ?? null, hinhThuc: d.hinhThuc ?? 'TL', muc: d.muc ?? 1, diem: d.diem ?? 0.5, yccd: d.yccd ?? '', baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', deBai: c.deBai.slice(0, 2500), luaChon: (c.luaChon ?? []).slice(0, 6).map((x) => String(x).slice(0, 300)), dapAn: (c.dapAn ?? '').slice(0, 300), huongDanCham: (c.huongDanCham ?? '').slice(0, 1500) }, ngu);
     let kq = null;

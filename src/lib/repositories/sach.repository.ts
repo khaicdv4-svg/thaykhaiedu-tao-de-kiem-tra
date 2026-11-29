@@ -6,7 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { canQuyenSua } from '@/lib/repositories/quyen-nap';
 import { dsMucLucSgk } from '@/lib/repositories/chuong-trinh.repository';
 import { ganNguCanhViet, type MucSgkViet, type NguCanhViet } from '@/core/de/de-viet-tv';
-import { chonTrangSgv, gopBaiSgk, gopTrang, GHI_CHU_OCR, type BaiSgkChu, khoangTrangCuaCau, trangPdfTuTrangSach, type NguCanhSach, type TrangSach } from '@/core/chuong-trinh/sach';
+import { chonTrangSgv, gopBaiSgk, gopTrang, GHI_CHU_OCR, locBaiSgkTheoTen, type BaiSgkChu, khoangTrangCuaCau, trangPdfTuTrangSach, type NguCanhSach, type TrangSach } from '@/core/chuong-trinh/sach';
 
 const VAI_TRO_SUA = ['GROUP_LEADER', 'DEPUTY_GROUP_LEADER', 'SCHOOL_ADMIN', 'SYSTEM_ADMIN'];
 export const TOI_DA_TRANG_PDF = 400;
@@ -93,23 +93,132 @@ async function trangCuaSach(supabase: any, sachId: string, tuPdf?: number, denPd
   return ((data ?? []) as any[]).map((r) => ({ trangPdf: r.trang_pdf as number, noiDung: r.noi_dung as string }));
 }
 
-/** Mã môn của Xưởng → mã môn trong kho SGK chung (chỉ những cuốn đã nạp). */
-const MON_KHO_CHUNG: Record<string, string> = { TOAN: 'subj-toan' };
+/** Mã môn của Xưởng → tiền tố mã môn trong kho SGK chung (PPCT HUB). */
+const MON_KHO_CHUNG: Record<string, string> = {
+  TOAN: 'subj-toan',
+  TIENG_VIET: 'subj-tv',
+  KHOA_HOC: 'subj-kh',
+  LS_DL: 'subj-lsdl',
+  CONG_NGHE: 'subj-cn',
+  DAO_DUC: 'subj-dd',
+  HDTN: 'subj-hdtn',
+  TIN_HOC: 'subj-tinhoc',
+  TIENG_ANH: 'subj-ta',
+  GDTC: 'subj-gdtc',
+  AM_NHAC: 'subj-amnhac',
+  MY_THUAT: 'subj-mythuat',
+};
 
-/** Chữ SGK theo bài từ kho SGK chung (bảng sgk_sections). Lỗi hoặc không có thì trả mảng rỗng, không làm hỏng luồng chính. */
-async function baiSgkKhoChung(supabase: any, mon: string, lop: number, tap: number, tu: number, den: number): Promise<BaiSgkChu[]> {
+type DongSectionKhoChung = {
+  volume?: number | null;
+  kind?: string | null;
+  number_label?: string | null;
+  title?: string | null;
+  printed_page_start?: number | null;
+  printed_page_end?: number | null;
+  text_content?: string | null;
+};
+
+const laLoiThieuRpc = (msg: string) => /(Could not find the function|does not exist|schema cache)/i.test(msg);
+
+/** Đọc các mục SGK có chữ từ kho SGK chung (ưu tiên RPC dùng chung vượt RLS theo trường, fallback query trực tiếp). */
+async function docSectionsKhoChung(
+  supabase: any,
+  subject: string,
+  lop: number,
+  tap: number | null,
+  tu?: number,
+  den?: number,
+  gioiHan = 200
+): Promise<{ rows: DongSectionKhoChung[]; loi?: string }> {
+  const { data: rpcData, error: rpcErr } = await supabase.rpc('tao_de_tim_bai_sgk_hub', {
+    p_subject_id: subject,
+    p_grade: lop,
+    p_volume: tap,
+    p_tu: tu ?? null,
+    p_den: den ?? null,
+  });
+  if (!rpcErr) {
+    return { rows: ((rpcData ?? []) as DongSectionKhoChung[]).slice(0, gioiHan) };
+  }
+  if (!laLoiThieuRpc(rpcErr.message)) {
+    return { rows: [], loi: `Lỗi đọc kho SGK chung: ${rpcErr.message}` };
+  }
+
+  let qBook = supabase
+    .from('sgk_books')
+    .select('id, volume, status')
+    .eq('subject_id', subject)
+    .eq('grade', lop)
+    .neq('status', 'NGUNG_DUNG');
+  if (tap !== null) qBook = qBook.eq('volume', tap);
+  const { data: sach, error: eBook } = await qBook.order('volume');
+  if (eBook) return { rows: [], loi: `Không đọc được danh mục SGK kho chung: ${eBook.message}` };
+  const dsSach = (sach ?? []) as { id: string; volume: number | null; status?: string }[];
+  if (!dsSach.length) return { rows: [] };
+
+  const tapTheoId = new Map(dsSach.map((b) => [b.id, b.volume ?? null]));
+  let qSec = supabase
+    .from('sgk_sections')
+    .select('book_id, kind, number_label, title, printed_page_start, printed_page_end, text_content')
+    .in('book_id', dsSach.map((b) => b.id))
+    .neq('kind', 'CHU_DE')
+    .not('text_content', 'is', null)
+    .order('order_index')
+    .limit(gioiHan);
+  if (tu !== undefined && den !== undefined) {
+    qSec = qSec.lte('printed_page_start', den).gte('printed_page_end', tu);
+  }
+  const { data: secData, error: eSec } = await qSec;
+  if (eSec) return { rows: [], loi: `Không đọc được nội dung SGK kho chung: ${eSec.message}` };
+  return {
+    rows: ((secData ?? []) as (DongSectionKhoChung & { book_id: string })[]).map((r) => ({
+      ...r,
+      volume: tapTheoId.get(r.book_id) ?? tap,
+    })),
+  };
+}
+
+const sangBaiSgkChu = (rows: DongSectionKhoChung[]): BaiSgkChu[] =>
+  rows.map((r) => ({
+    soBai: String(r.number_label ?? '').replace(/\D+/g, ''),
+    ten: String(r.title ?? ''),
+    trangTu: Number(r.printed_page_start ?? 0),
+    trangDen: Number(r.printed_page_end ?? 0),
+    noiDung: String(r.text_content ?? ''),
+  }));
+
+/** Chữ SGK theo bài từ kho SGK chung (bảng sgk_sections). */
+async function baiSgkKhoChung(
+  supabase: any,
+  mon: string,
+  lop: number,
+  tap: number | null,
+  tu: number,
+  den: number
+): Promise<{ bai: BaiSgkChu[]; loi?: string }> {
   const goc = MON_KHO_CHUNG[mon];
-  if (!goc) return [];
-  const subject = `${goc}${lop}`;
-  const { data: sach } = await supabase.from('sgk_books').select('id').eq('subject_id', subject).eq('grade', lop).eq('volume', tap).limit(1);
-  const bookId = (sach as { id: string }[] | null)?.[0]?.id;
-  if (!bookId) return [];
-  const { data, error } = await supabase.from('sgk_sections')
-    .select('number_label, title, printed_page_start, printed_page_end, text_content')
-    .eq('book_id', bookId).neq('kind', 'CHU_DE').not('text_content', 'is', null)
-    .lte('printed_page_start', den).gte('printed_page_end', tu).order('order_index').limit(TOI_DA_BAI);
-  if (error) return [];
-  return ((data ?? []) as any[]).map((r) => ({ soBai: String(r.number_label ?? '').replace(/\D+/g, ''), ten: String(r.title ?? ''), trangTu: r.printed_page_start as number, trangDen: r.printed_page_end as number, noiDung: String(r.text_content ?? '') }));
+  if (!goc) return { bai: [] };
+  const res = await docSectionsKhoChung(supabase, `${goc}${lop}`, lop, tap, tu, den, TOI_DA_BAI);
+  return { bai: sangBaiSgkChu(res.rows), loi: res.loi };
+}
+
+/** Tìm bài trong kho SGK chung theo số bài / tên bài khi đặc tả chưa có trang SGK. */
+async function timBaiSgkKhoChungTheoTen(
+  supabase: any,
+  mon: string,
+  lop: number,
+  tap: number | null,
+  baiHoc: string
+): Promise<{ bai: BaiSgkChu[]; tapTimThay: number | null; loi?: string }> {
+  const goc = MON_KHO_CHUNG[mon];
+  if (!goc || !baiHoc.trim()) return { bai: [], tapTimThay: null };
+  const res = await docSectionsKhoChung(supabase, `${goc}${lop}`, lop, tap, undefined, undefined, 250);
+  if (res.loi) return { bai: [], tapTimThay: null, loi: res.loi };
+  const khop = locBaiSgkTheoTen(sangBaiSgkChu(res.rows), baiHoc);
+  if (!khop.length) return { bai: [], tapTimThay: null };
+  const mau = res.rows.find((r) => String(r.title ?? '') === khop[0].ten && Number(r.printed_page_start ?? 0) === khop[0].trangTu);
+  return { bai: khop, tapTimThay: mau?.volume ?? tap };
 }
 const TOI_DA_BAI = 6;
 
@@ -144,14 +253,38 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
     }
   }
   if (khoang && !rong.sgk) {
-    const bai = await baiSgkKhoChung(supabase, mon, lop, tap, khoang.tu, khoang.den);
-    const chu = gopBaiSgk(bai, khoang.tu, khoang.den);
+    let kqChung = await baiSgkKhoChung(supabase, mon, lop, tap, khoang.tu, khoang.den);
+    if (!kqChung.loi && !kqChung.bai.length && khoang.tap === null) {
+      kqChung = await baiSgkKhoChung(supabase, mon, lop, tap === 1 ? 2 : 1, khoang.tu, khoang.den);
+    }
+    if (kqChung.loi) thieu.push(kqChung.loi);
+    const chu = gopBaiSgk(kqChung.bai, khoang.tu, khoang.den);
     if (chu) {
       rong.sgk = chu;
       rong.trangSgkCoChu = Array.from({ length: khoang.den - khoang.tu + 1 }, (_, i) => khoang.tu + i);
-      const i = thieu.findIndex((x) => x.startsWith(`SGK tr. ${khoang.tu}`));
+      const i = thieu.findIndex((x) => x.startsWith(`SGK tr. ${khoang.tu}`) || x.startsWith(`Chưa tải SGK tập ${tap}`));
       if (i >= 0) thieu.splice(i, 1);
       thieu.push(GHI_CHU_OCR);
+    }
+  }
+  if (!khoang && !rong.sgk && dong.baiHoc.trim()) {
+    const tapUuTien = dong.tuan !== null ? tap : null;
+    const kqTen = await timBaiSgkKhoChungTheoTen(supabase, mon, lop, tapUuTien, dong.baiHoc);
+    if (kqTen.loi) thieu.push(kqTen.loi);
+    if (kqTen.bai.length) {
+      const tuBai = Math.min(...kqTen.bai.map((b) => b.trangTu).filter((n) => n > 0));
+      const denBai = Math.max(...kqTen.bai.map((b) => b.trangDen).filter((n) => n > 0));
+      const tu = Number.isFinite(tuBai) ? tuBai : 1;
+      const den = Number.isFinite(denBai) && denBai >= tu ? denBai : tu;
+      const chu = gopBaiSgk(kqTen.bai, tu, den);
+      if (chu) {
+        rong.sgk = chu;
+        rong.khoang = { tap: kqTen.tapTimThay, tu, den, nguon: 'MUC_LUC' };
+        rong.trangSgkCoChu = Array.from({ length: Math.min(12, den - tu + 1) }, (_, i) => tu + i);
+        const i = thieu.findIndex((x) => x.startsWith('Chưa xác định được trang SGK'));
+        if (i >= 0) thieu.splice(i, 1);
+        thieu.push(GHI_CHU_OCR);
+      }
     }
   }
   const sgvSach = sach.find((s) => s.loai === 'SGV' && s.tap === tap) ?? sach.find((s) => s.loai === 'SGV');
@@ -180,25 +313,26 @@ export async function nguCanhBaiViet(mon: string, lop: number, tuanDen: number, 
   try {
     const { supabase } = await layNguoiDung();
     const cacTap = tuanDen > 18 ? [1, 2] : [1];
-    const { data: sach } = await supabase.from('sgk_books').select('id, volume').eq('subject_id', `${goc}${lop}`).eq('grade', lop).in('volume', cacTap);
-    const ds = (sach ?? []) as { id: string; volume: number }[];
-    if (!ds.length) return rong;
     // Trang cuối đã học: theo mục lục (tuần ≤ tuần kiểm tra); không có mục lục thì không giới hạn
     const mucLuc = await dsMucLucSgk(mon, lop).catch(() => []);
     const muc: MucSgkViet[] = [];
     for (const tap of cacTap) {
-      const b = ds.find((x) => x.volume === tap);
-      if (!b) continue;
+      const res = await docSectionsKhoChung(supabase, `${goc}${lop}`, lop, tap, undefined, undefined, 200);
+      if (res.loi || !res.rows.length) continue;
       const trongTap = mucLuc.filter((m) => m.tap === tap && m.tuan !== null && m.trang !== null);
       const sau = trongTap.filter((m) => (m.tuan as number) > tuanDen).map((m) => m.trang as number);
       const trangToiDa = sau.length ? Math.min(...sau) - 1 : Infinity;
-      const { data } = await supabase.from('sgk_sections')
-        .select('kind, number_label, title, printed_page_start, printed_page_end, text_content')
-        .eq('book_id', b.id).neq('kind', 'CHU_DE').not('text_content', 'is', null).order('order_index').limit(200);
-      for (const r of (data ?? []) as any[]) {
-        const tu = r.printed_page_start as number;
+      for (const r of res.rows) {
+        const tu = Number(r.printed_page_start ?? 0);
         if (Number.isFinite(trangToiDa) && tu > trangToiDa) continue;
-        muc.push({ nhan: `${tap === 2 ? 'Tập 2, ' : ''}${String(r.number_label ?? '')}`, ten: String(r.title ?? ''), trangTu: tu, trangDen: r.printed_page_end as number, laOnTap: r.kind === 'ON_TAP', noiDung: String(r.text_content ?? '') });
+        muc.push({
+          nhan: `${tap === 2 ? 'Tập 2, ' : ''}${String(r.number_label ?? '')}`,
+          ten: String(r.title ?? ''),
+          trangTu: tu,
+          trangDen: Number(r.printed_page_end ?? tu),
+          laOnTap: r.kind === 'ON_TAP',
+          noiDung: String(r.text_content ?? ''),
+        });
       }
     }
     muc.sort((a, b) => (a.nhan.startsWith('Tập 2') ? 1000 : 0) + a.trangTu - ((b.nhan.startsWith('Tập 2') ? 1000 : 0) + b.trangTu));

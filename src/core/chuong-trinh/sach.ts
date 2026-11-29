@@ -87,6 +87,29 @@ export function gopBaiSgk(bais: BaiSgkChu[], tu: number, den: number, gioiHan = 
     .join('\n\n');
 }
 
+/**
+ * Tìm các bài trong kho SGK chung khớp theo số bài hoặc tên bài khi đặc tả chưa có số trang.
+ * Ưu tiên khớp đúng số bài; nếu không có số bài thì khớp theo tên bài đã chuẩn hóa.
+ */
+export function locBaiSgkTheoTen(bais: BaiSgkChu[], baiHoc: string): BaiSgkChu[] {
+  const coChu = bais.filter((b) => b.noiDung.trim());
+  const n = soBai(baiHoc);
+  if (n) {
+    const khopSo = coChu.filter((b) => b.soBai === n);
+    if (khopSo.length) return khopSo.slice(0, TOI_DA_BAI_SGK);
+  }
+  const ten = chuanHoaTen(baiHoc.replace(/^\s*bài\s*\d+\s*[.:\-–]?\s*/i, ''));
+  if (ten.length < 3) return [];
+  const khopChinhXac = coChu.filter((b) => chuanHoaTen(b.ten) === ten);
+  if (khopChinhXac.length) return khopChinhXac.slice(0, TOI_DA_BAI_SGK);
+  return coChu
+    .filter((b) => {
+      const t = chuanHoaTen(b.ten);
+      return t.includes(ten) || ten.includes(t);
+    })
+    .slice(0, TOI_DA_BAI_SGK);
+}
+
 export interface NguCanhSach {
   sgk: string;
   sgv: string;
