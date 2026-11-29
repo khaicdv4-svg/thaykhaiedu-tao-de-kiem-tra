@@ -229,7 +229,12 @@ const TOI_DA_BAI = 6;
 export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: string; trangSgk: string; tuan: number | null }): Promise<NguCanhSach> {
   const { supabase, orgId } = await layNguoiDung();
   const thieu: string[] = [];
-  const mucLuc = (await dsMucLucSgk(mon, lop).catch(() => [])).map((m) => ({ tap: m.tap, baiSo: m.baiSo, tuan: m.tuan, trang: m.trang }));
+  let mucLuc: { tap: number; baiSo: number; tuan: number | null; trang: number }[] = [];
+  try {
+    mucLuc = (await dsMucLucSgk(mon, lop)).map((m) => ({ tap: m.tap, baiSo: m.baiSo, tuan: m.tuan, trang: m.trang }));
+  } catch (e) {
+    thieu.push(`Lỗi đọc mục lục SGK: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const khoang = khoangTrangCuaCau(dong, mucLuc);
   const { data: ds, error } = await supabase.from('sach').select('id, loai, tap, trang_dau_pdf').eq('organization_id', orgId).eq('khoi', lop).eq('ma_mon', mon);
   if (error) throw loiBang(error.message);
@@ -265,6 +270,8 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
       const i = thieu.findIndex((x) => x.startsWith(`SGK tr. ${khoang.tu}`) || x.startsWith(`Chưa tải SGK tập ${tap}`));
       if (i >= 0) thieu.splice(i, 1);
       thieu.push(GHI_CHU_OCR);
+    } else if (!kqChung.loi) {
+      thieu.push(`Kho SGK chung (PPCT HUB) chưa có chữ cho môn ${mon} lớp ${lop} tập ${tap} (tr. ${khoang.tu}–${khoang.den}).`);
     }
   }
   if (!khoang && !rong.sgk && dong.baiHoc.trim()) {
@@ -285,6 +292,8 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
         if (i >= 0) thieu.splice(i, 1);
         thieu.push(GHI_CHU_OCR);
       }
+    } else if (!kqTen.loi) {
+      thieu.push(`Kho SGK chung (PPCT HUB) chưa có dữ liệu chữ cho bài "${dong.baiHoc}" (môn ${mon} lớp ${lop}).`);
     }
   }
   const sgvSach = sach.find((s) => s.loai === 'SGV' && s.tap === tap) ?? sach.find((s) => s.loai === 'SGV');

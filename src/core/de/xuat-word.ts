@@ -93,7 +93,7 @@ const tr = (text: string, o: { bold?: boolean; italics?: boolean; size?: number 
 };
 const phang = (runs: Run[]): Manh[] => runs.flat();
 
-function doan(runs: Run[] | string, o: { align?: (typeof AlignmentType)[keyof typeof AlignmentType]; truoc?: number; sau?: number; thut?: number; giuDong?: boolean; dong?: number; co?: number } = {}) {
+function doan(runs: Run[] | string, o: { align?: (typeof AlignmentType)[keyof typeof AlignmentType]; truoc?: number; sau?: number; thut?: number; treo?: number; giuDong?: boolean; dong?: number; co?: number } = {}) {
   const con = typeof runs === 'string' ? phang([tr(runs)]) : phang(runs);
   // Đoạn có phân số (công thức) cao hơn dòng chữ thường: để Word tự tính chiều cao, không ép cố định
   const coCongThuc = con.some((x) => x instanceof MathWord);
@@ -102,7 +102,7 @@ function doan(runs: Run[] | string, o: { align?: (typeof AlignmentType)[keyof ty
     children: con,
     alignment: o.align,
     spacing: { ...(coCongThuc ? { line: dong } : coDinh(dong, o.co)), before: o.truoc ?? 0, after: o.sau ?? 0 },
-    indent: o.thut ? { left: o.thut } : undefined,
+    indent: o.thut || o.treo ? { left: o.thut ?? 0, ...(o.treo ? { hanging: o.treo } : {}) } : undefined,
     keepLines: true,
     keepNext: o.giuDong,
   });
@@ -226,8 +226,8 @@ function phuongAn(c: CauDe, dan = DAN_CAU, gon = false): (Paragraph | Table)[] {
   }
   const rong = Math.floor((RONG_NOI_DUNG - 300) / 2);
   const dai = ds.some((x) => x.v.length > 34);
-  if (dai || ds.length < 4) return ds.map((x) => doan(`${x.n}. ${x.v}`, { thut: 300, dong: dan, truoc: 20 }));
-  const o = (x: { n: string; v: string }) => o2([doan([tr(`${x.n}. `), tr(x.v)], { dong: dan })], rong);
+  if (dai || ds.length < 4) return ds.map((x) => doan(`${x.n}. ${x.v}`, { thut: 560, treo: 260, dong: dan, truoc: 20 }));
+  const o = (x: { n: string; v: string }) => o2([doan([tr(`${x.n}. `), tr(x.v)], { thut: 240, treo: 240, dong: dan })], rong);
   const hang = (a: { n: string; v: string }, b: { n: string; v: string }) => new TableRow({ cantSplit: true, children: [o(a), o(b)] });
   return [new Table({
     width: { size: rong * 2, type: WidthType.DXA },
@@ -508,7 +508,55 @@ export function soDongTrangViet(deBai: string): number {
 }
 
 /** Số trang tối đa của phần đề (không tính hướng dẫn chấm) theo quy định của trường */
-export const GIOI_HAN_TRANG: Record<string, number> = { TOAN: 3 };
+export const GIOI_HAN_TRANG: Record<string, number> = {
+  TOAN: 3,
+  KHOA_HOC: 2,
+  LS_DL: 2,
+  CONG_NGHE: 2,
+};
+
+export interface KetQuaDanTrangUocLuong {
+  soTrangUocLuong: number;
+  gioiHanTrang: number | null;
+  vuotTrang: boolean;
+  cauGayTran: string[];
+  laUocLuong: true;
+}
+
+/** Ước lượng số trang phần học sinh và các câu bị tràn sang trang vượt giới hạn (nếu có). */
+export function uocLuongDanTrangDe(deGoc: DeKiemTra): KetQuaDanTrangUocLuong {
+  const xep = xepCauTheoSo(deGoc.cau);
+  const cauTN = xep.filter((c) => c.hinhThuc === 'TN');
+  const cauTL = xep.filter((c) => c.hinhThuc === 'TL');
+  const cauSapXep = [...cauTN, ...cauTL];
+  const diemTN = Math.round(cauTN.reduce((s, c) => s + c.diem, 0) * 100) / 100;
+  const diemTL = Math.round(cauTL.reduce((s, c) => s + c.diem, 0) * 100) / 100;
+  const cacDoanPhan: string[] = [];
+  if (cauTN.length) {
+    cacDoanPhan.push(`PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`);
+    cacDoanPhan.push('Khoanh vào chữ đặt trước câu trả lời đúng.');
+  }
+  if (cauTL.length) {
+    cacDoanPhan.push(`PHẦN II. TỰ LUẬN (${fmtDiem(diemTL)} điểm)`);
+  }
+  const caoDau = CAO_DAU_DE + uocLuongCaoDoan(cacDoanPhan);
+  const cho = phanBoChoTrong(cauSapXep, deGoc.ma_mon, caoDau);
+  const khoi = cauSapXep.map((c, i) => khoiCuaCau(c, deGoc.ma_mon, cho[i].dongThem, cho[i].anhCao, cho[i].dan, cho[i].tnGon));
+  const cuoi = khoi[khoi.length - 1];
+  if (cuoi) cuoi[cuoi.length - 1] += CAO_HET_DE;
+  const { trang } = xepTrang(khoi, caoDau, 0);
+  const gioiHan = GIOI_HAN_TRANG[deGoc.ma_mon] ?? null;
+  const cauGayTran = gioiHan && trang.length > gioiHan
+    ? [...new Set(trang.slice(gioiHan).flat().map((idx) => nhanCau(cauSapXep[idx])))]
+    : [];
+  return {
+    soTrangUocLuong: trang.length,
+    gioiHanTrang: gioiHan,
+    vuotTrang: gioiHan !== null && trang.length > gioiHan,
+    cauGayTran,
+    laUocLuong: true,
+  };
+}
 /** Chừa thêm mỗi trang khi so với giới hạn trang: Word dàn chữ có thể cao hơn ước lượng */
 const AN_TOAN_TRANG = 500;
 /** Giãn dòng nhỏ nhất của đề bài khi nén (1,2 dòng; thầy chấp nhận 1,2–1,5) */
@@ -600,7 +648,7 @@ function bangCau(cau: CauDe[], inDam = false, maMon = '', choTrong?: ChoTrong[])
     const cach = choTrong?.[i]?.cachTruoc ?? 0;
     const dem = cach > 0 ? [new Paragraph({ children: [], spacing: { line: cach, lineRule: LineRuleType.EXACT, before: 0, after: 0 } })] : [];
     const nd = noiDungCau(c, inDam, maMon, them, laPhanNoiTiep(cau, i), choTrong?.[i]?.anhCao, choTrong?.[i]?.dan, choTrong?.[i]?.tnGon) as Paragraph[];
-    const oDiem = o2([...dem, doan([tr(`…/${fmtDiem(c.diem)}đ`)], { align: AlignmentType.LEFT })], RONG_DIEM, { ...CAC_VIEN_KHONG, right: VIEN_DEN });
+    const oDiem = o2([...dem, doan([tr(`…/${fmtDiem(c.diem)}đ`)], { align: AlignmentType.CENTER })], RONG_DIEM, { ...CAC_VIEN_KHONG, right: VIEN_DEN });
     if (!choPhepCat(c, maMon, them)) {
       // Câu ngắn: cả câu một hàng, không cắt ngang trang
       return [new TableRow({ cantSplit: true, children: [oDiem, o2([...dem, ...nd], RONG_NOI_DUNG)] })];
@@ -655,16 +703,17 @@ function bangDapAn(cau: CauDe[]): Table {
   return new Table({ width: { size: RONG_TRANG, type: WidthType.DXA }, columnWidths: w, layout: TableLayoutType.FIXED, rows });
 }
 
-function bangDapAnTN(cauTN: CauDe[]): Table {
+function bangDapAnTN(cauTN: CauDe[], hienDiem = false): Table {
   const c0 = 1400;
   const conLai = RONG_TRANG - c0;
   const n = cauTN.length;
   const cCau = Math.floor(conLai / n);
   const w = [c0, ...Array.from({ length: n }, (_, i) => (i === n - 1 ? conLai - cCau * (n - 1) : cCau))];
   const oDapAn = (chu: string, rong: number, bold = false) =>
-    o2([doan([tr(chu, { bold })], { align: AlignmentType.LEFT })], rong, VIEN_DU, 1, 1, VerticalAlign.CENTER);
+    o2([doan([tr(chu, { bold })], { align: AlignmentType.CENTER })], rong, VIEN_DU, 1, 1, VerticalAlign.CENTER);
   const hangCau = new TableRow({
     cantSplit: true,
+    tableHeader: true,
     children: [
       oDapAn('Câu', w[0], true),
       ...cauTN.map((c, i) => oDapAn(nhanCau(c).replace(/^Câu /, ''), w[i + 1], true)),
@@ -677,32 +726,55 @@ function bangDapAnTN(cauTN: CauDe[]): Table {
       ...cauTN.map((c, i) => oDapAn(c.dang !== 'DS' && /^[A-D]$/i.test(c.dapAn.trim()) ? c.dapAn.trim().toUpperCase() : dapAnHienThi(c).trim(), w[i + 1])),
     ],
   });
-  return new Table({ width: { size: RONG_TRANG, type: WidthType.DXA }, columnWidths: w, layout: TableLayoutType.FIXED, rows: [hangCau, hangDapAn] });
+  const rows = [hangCau, hangDapAn];
+  if (hienDiem) {
+    rows.push(new TableRow({
+      cantSplit: true,
+      children: [
+        oDapAn('Điểm', w[0], true),
+        ...cauTN.map((c, i) => oDapAn(`${fmtDiem(c.diem)}đ`, w[i + 1])),
+      ],
+    }));
+  }
+  return new Table({ width: { size: RONG_TRANG, type: WidthType.DXA }, columnWidths: w, layout: TableLayoutType.FIXED, rows });
+}
+
+function tachYCham(c: CauDe): { y: string[]; diem: string[] } {
+  const dongCham = c.huongDanCham.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  const dapAn = dapAnHienThi(c).trim();
+  const y = dongCham.length ? dongCham : (dapAn ? dapAn.split(/\n+/).map((x) => x.trim()).filter(Boolean) : ['']);
+  const diem = y.map((d) => {
+    const m = /\(?(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)\)?/i.exec(d);
+    return m ? `${m[1].replace('.', ',')}đ` : '';
+  });
+  if (diem.every((x) => !x)) diem[0] = `${fmtDiem(c.diem)}đ`;
+  return { y: y.map((d) => d.replace(/\s*\(\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)\s*$/i, '').trim()), diem };
 }
 
 function bangDapAnTL(cauTL: CauDe[]): Table {
-  const w = [900, RONG_TRANG - 900 - 2400, 2400];
-  const hang = (a: string, b: Paragraph[], d: Paragraph[], dam = false, canGiua = false) => new TableRow({
+  const w = [800, RONG_TRANG - 800 - 1100, 1100];
+  const hang = (a: string, b: Paragraph[], d: Paragraph[], o: { dam?: boolean; canGiua?: boolean; tieuDe?: boolean } = {}) => new TableRow({
     cantSplit: true,
+    ...(o.tieuDe ? { tableHeader: true } : {}),
     children: [
-      o2([doan([tr(a, { bold: dam })], { align: canGiua ? AlignmentType.CENTER : AlignmentType.LEFT })], w[0], VIEN_DU, 1, 1, VerticalAlign.CENTER),
-      o2(b, w[1], VIEN_DU, 1, 1, VerticalAlign.CENTER),
-      o2(d, w[2], VIEN_DU, 1, 1, VerticalAlign.CENTER),
+      o2([doan([tr(a, { bold: o.dam })], { align: o.canGiua ? AlignmentType.CENTER : AlignmentType.CENTER, giuDong: o.tieuDe })], w[0], VIEN_DU, 1, 1, VerticalAlign.TOP),
+      o2(b, w[1], VIEN_DU, 1, 1, VerticalAlign.TOP),
+      o2(d, w[2], VIEN_DU, 1, 1, VerticalAlign.TOP),
     ],
   });
-  const rows = [hang('Câu', [doan([tr('Đáp án', { bold: true })], { align: AlignmentType.CENTER })], [doan([tr('Biểu điểm', { bold: true })], { align: AlignmentType.CENTER })], true, true)];
+  const rows: TableRow[] = [
+    hang(
+      'Câu',
+      [doan([tr('Ý trả lời được chấp nhận', { bold: true })], { align: AlignmentType.CENTER, giuDong: true })],
+      [doan([tr('Điểm', { bold: true })], { align: AlignmentType.CENTER, giuDong: true })],
+      { dam: true, canGiua: true, tieuDe: true },
+    ),
+  ];
   for (const c of cauTL) {
-    const ps: Paragraph[] = [];
-    const dapAn = dapAnHienThi(c).trim();
-    const dongDapAn = dapAn ? dapAn.split(/\n+/).filter((x) => x.trim()) : [];
-    for (const d of dongDapAn) ps.push(doan([tr(d)], { dong: DAN_CAU }));
-    if (!ps.length) ps.push(doan(''));
-
-    const dongCham = c.huongDanCham.split(/\n+/).filter((x) => x.trim());
-    const bd: Paragraph[] = [doan([tr(`${fmtDiem(c.diem)} điểm`, { bold: true })], { dong: DAN_CAU })];
-    for (const d of dongCham) bd.push(doan([tr(d)], { dong: DAN_CAU }));
-
-    rows.push(hang(nhanCau(c).replace(/^Câu /, ''), ps, bd));
+    const { y, diem } = tachYCham(c);
+    const ps = y.map((d) => doan([tr(d)], { dong: DAN_CAU }));
+    const ds = diem.map((d) => doan([tr(d || '\u00a0')], { align: AlignmentType.CENTER, dong: DAN_CAU }));
+    rows.push(hang(nhanCau(c).replace(/^Câu /, ''), ps, ds));
   }
   return new Table({ width: { size: RONG_TRANG, type: WidthType.DXA }, columnWidths: w, layout: TableLayoutType.FIXED, rows });
 }
@@ -734,19 +806,26 @@ function huongDanCham(t: ThongTinDe, de: DeKiemTra): (Table | Paragraph)[] {
   const cauTL = de.cau.filter((c) => c.hinhThuc === 'TL');
   const diemTN = Math.round(cauTN.reduce((s, c) => s + c.diem, 0) * 100) / 100;
   const diemTL = Math.round(cauTL.reduce((s, c) => s + c.diem, 0) * 100) / 100;
+  const cacMucDiemTN = [...new Set(cauTN.map((c) => Math.round(c.diem * 100) / 100))];
+  const bangDiemTN = cacMucDiemTN.length === 1;
   const kq: (Table | Paragraph)[] = [
     doan([tr('HƯỚNG DẪN CHẤM VÀ ĐÁP ÁN', { bold: true })], { align: AlignmentType.CENTER }),
     doan([tr(t.tieuDeKy, { bold: true })], { align: AlignmentType.CENTER }),
     doan([tr(`Môn ${t.tenMon} – Lớp ${lopCua(t)}`, { bold: true })], { align: AlignmentType.CENTER, sau: 120 }),
   ];
   if (cauTN.length) {
-    kq.push(doan([tr(`PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`, { bold: true })], { truoc: 60 }));
-    kq.push(doan('Mỗi câu khoanh đúng được 0,5 điểm. Khoanh từ hai chữ trở lên trong một câu: không cho điểm câu đó.', { sau: 60 }));
-    kq.push(bangDapAnTN(cauTN));
+    kq.push(doan([tr(`PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`, { bold: true })], { truoc: 60, giuDong: true }));
+    kq.push(doan(
+      bangDiemTN
+        ? `Mỗi câu khoanh đúng được ${fmtDiem(cacMucDiemTN[0])} điểm. Khoanh từ hai chữ trở lên trong một câu: không cho điểm câu đó.`
+        : 'Điểm từng câu trắc nghiệm ghi theo bảng dưới đây. Khoanh từ hai chữ trở lên trong một câu: không cho điểm câu đó.',
+      { sau: 60, giuDong: true },
+    ));
+    kq.push(bangDapAnTN(cauTN, !bangDiemTN));
   }
   if (cauTL.length) {
-    kq.push(doan([tr(`PHẦN II. TỰ LUẬN (${fmtDiem(diemTL)} điểm)`, { bold: true })], { truoc: 100 }));
-    kq.push(doan('Học sinh diễn đạt khác mà đúng ý vẫn cho điểm. Điểm toàn bài là tổng điểm các câu, làm tròn thành số nguyên theo quy định (không cho điểm thập phân).', { sau: 60 }));
+    kq.push(doan([tr(`PHẦN II. TỰ LUẬN (${fmtDiem(diemTL)} điểm)`, { bold: true })], { truoc: 100, giuDong: true }));
+    kq.push(doan('Học sinh diễn đạt tương đương mà đúng ý vẫn cho đủ điểm. Điểm toàn bài là tổng điểm các câu, làm tròn thành số nguyên theo quy định (không cho điểm thập phân).', { sau: 60, giuDong: true }));
     kq.push(bangDapAnTL(cauTL));
   }
   kq.push(doan('', { sau: 160 }));

@@ -27,6 +27,8 @@ import { xepDongTheoCau, type DacTa } from '@/core/dac-ta/dac-ta';
 import { cauTrenDiaChi, cuonToiCau, docHoSoDe, duongDanCau, luuHoSoDe } from '@/core/ho-so-de/ho-so-de';
 import { ThanhHoSoDe, nutCheDo } from '@/components/ui/ThanhHoSoDe';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
+import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
+import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
   cauDaXong,
@@ -962,11 +964,35 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
             const lechDu = lechTungCau(dacTaBan.duLieu, de);
             const lech = laXemPhan ? Object.fromEntries(Object.entries(lechDu).filter(([k]) => trongPhan(k))) : lechDu;
             const soLech = Object.keys(lech).length;
+            const danTrang = maMon === 'TIENG_VIET' ? null : uocLuongDanTrangDe(de);
+            const chatLuong = kiemTraChatLuongToanDe(laXemPhan ? { cau: de.cau.filter((c) => trongPhan(c.khoa)) } : de);
             return (<>
               <div className={`rounded-xl border p-4 text-sm flex flex-wrap items-center justify-between gap-3 ${soLech ? 'border-red-200 bg-red-50 text-red-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
                 <span>{soLech ? `Có ${soLech} câu cần xem lại (đánh dấu đỏ ngay trên câu). Sai nội dung câu thì bấm "Sửa câu này"; sai từ gốc (YCCĐ, dạng bài, bài học) thì bấm "Sửa ở bước Đặc tả".` : 'Các câu đều khớp đặc tả. Thầy cô đọc lại toàn đề và đáp án, đúng rồi thì xuất Word.'}</span>
                 {soLech > 0 && <button type="button" className={nutPhu} onClick={() => { const k = Object.keys(lech)[0]; document.getElementById(`xem-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>Tới câu đầu tiên cần sửa</button>}
               </div>
+              {danTrang && (
+                <div className={`rounded-xl border p-3 text-sm ${danTrang.vuotTrang ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+                  {danTrang.vuotTrang
+                    ? `Ước lượng trên web: phần học sinh khoảng ${danTrang.soTrangUocLuong} trang A4 (vượt quy định ${danTrang.gioiHanTrang} trang). Khối có thể tràn: ${danTrang.cauGayTran.join(', ')}. Thầy cô rút gọn bớt ở các câu trên trước khi xuất bản chính thức.`
+                    : `Ước lượng trên web: phần học sinh vừa ${danTrang.soTrangUocLuong}${danTrang.gioiHanTrang ? `/${danTrang.gioiHanTrang}` : ''} trang A4 (khi mở Word/PDF thực tế có thể chênh lệch nhẹ theo máy in).`}
+                </div>
+              )}
+              {chatLuong.length > 0 && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-2">
+                  <div className="font-semibold">Cảnh báo chất lượng toàn đề ({chatLuong.length})</div>
+                  {chatLuong.map((cb, idx) => (
+                    <div key={`${cb.khoa}-${idx}`} className="rounded-lg border border-amber-200 bg-white p-3 flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1 flex-1 min-w-60">
+                        <div className="font-medium text-slate-900">{cb.cauLienQuan.join(' ↔ ')}: {cb.giaiThich}</div>
+                        <div className="text-slate-700">Đề xuất sửa: {cb.deXuatSua}</div>
+                        {cb.doiMucDoHoacYccd && <div className="text-xs text-amber-800">Lưu ý YCCĐ / mức độ: {cb.doiMucDoHoacYccd}</div>}
+                      </div>
+                      <button type="button" className={nutPhu} onClick={() => moCau(cb.khoa)}>Sửa câu này</button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <XemTruocDe de={laXemPhan ? { ...de, cau: de.cau.filter((c) => trongPhan(c.khoa)) } : de} truong={truong} tenMon={tenMon} phut={phut}
                 tieuDe={laXemPhan ? (nhung!.phan === 'viet' ? 'Xem trước Phần 3: Viết' : 'Xem trước Phần 1: Đọc hiểu') : 'Xem đề'}
                 chiPhan={laXemPhan ? (nhung!.phan as 'docHieu' | 'viet') : undefined}

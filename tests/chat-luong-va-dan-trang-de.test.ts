@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { Packer } from 'docx';
+import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
+import { kiemDinhDe, kiemTraBieuDiemDe, soDongTraLoi, taoDeTuDacTa, tongDiemHuongDanCham, type CauDe, type DeKiemTra } from '@/core/de/de';
+import { dungTaiLieuDe, GIOI_HAN_TRANG, uocLuongDanTrangDe } from '@/core/de/xuat-word';
+import { MAU_MA_TRAN_CHUNG } from '@/core/matrix/templates';
+import { cacNhomLuaChon, danhSachCau, taoMaTranRiengRong, type LuaChon } from '@/core/matrix/matrix-template';
+import { taoDacTa } from '@/core/dac-ta/dac-ta';
+import { docTepTrongZip } from '@/core/utils/docx-text';
+
+function taoCau(p: Partial<CauDe> & { cau: string }): CauDe {
+  return {
+    khoa: `chinh/p1/${p.cau}`,
+    yNho: null,
+    muc: 1,
+    hinhThuc: 'TN',
+    dang: 'NLC',
+    diem: 1,
+    yccd: 'YCCĐ mẫu',
+    deBai: `Đề bài câu ${p.cau}`,
+    luaChon: ['Phương án A', 'Phương án B', 'Phương án C', 'Phương án D'],
+    dapAn: 'A',
+    huongDanCham: '',
+    ghiChuHinh: '',
+    ...p,
+  };
+}
+
+function taoDeCongNgheMau(): DeKiemTra {
+  return {
+    loai: 'DE',
+    ma_mon: 'CONG_NGHE',
+    ky_kiem_tra: 'CUOI_HK1',
+    phien_ban_dac_ta: 1,
+    cau: [
+      taoCau({ cau: '1', diem: 1, deBai: 'Lợi ích nào sau đây là của cây cảnh đối với môi trường?', luaChon: ['Thanh lọc không khí, tạo không gian xanh mát', 'Làm tăng tiếng ồn', 'Gây ô nhiễm đất', 'Làm khô không khí'], dapAn: 'A' }),
+      taoCau({ cau: '2', diem: 1, deBai: 'Loài hoa nào thường nở vào dịp Tết ở miền Nam?', luaChon: ['Hoa mai', 'Hoa phượng', 'Hoa bằng lăng', 'Hoa sữa'], dapAn: 'A' }),
+      taoCau({ cau: '3', diem: 1, deBai: 'Bộ ba dụng cụ trồng cây gồm xẻng nhỏ, bình tưới và găng tay làm vườn dùng để làm gì?', luaChon: ['Trồng và chăm sóc cây', 'Nấu ăn', 'May vá', 'Sửa chữa điện'], dapAn: 'A' }),
+      taoCau({ cau: '4', diem: 1, deBai: 'Bình tưới dùng để làm gì khi chăm sóc cây?', luaChon: ['Cung cấp nước đều và nhẹ cho cây', 'Đào hố trồng cây', 'Cắt tỉa cành', 'Bón phân hạt'], dapAn: 'A' }),
+      taoCau({ cau: '5', diem: 1, deBai: 'Chậu trồng cây thường có lỗ thoát nước ở đáy để làm gì?', luaChon: ['Tránh ngập úng rễ cây', 'Cho cây mọc ngược', 'Giữ bụi bẩn', 'Làm chậu nặng hơn'], dapAn: 'A' }),
+      taoCau({ cau: '6', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Em hãy nêu hai lợi ích của hoa và cây cảnh.', luaChon: [], dapAn: 'Thanh lọc không khí; trang trí làm đẹp cảnh quan.', huongDanCham: 'Nêu được lợi ích 1 (0,5 điểm)\nNêu được lợi ích 2 (0,5 điểm)' }),
+      taoCau({ cau: '7', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Hãy so sánh chất liệu của chậu nhựa và chậu xi măng.', luaChon: [], dapAn: 'Chậu nhựa nhẹ, bền; chậu xi măng nặng, chắc chắn.', huongDanCham: 'Nêu đúng chất liệu chậu nhựa (0,5 điểm)\nNêu đúng chất liệu chậu xi măng (0,5 điểm)' }),
+      taoCau({ cau: '8', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Kể tên ba dụng cụ trồng hoa, cây cảnh và công dụng của bình tưới.', luaChon: [], dapAn: 'Xẻng nhỏ, bình tưới, găng tay; bình tưới dùng để tưới nước.', huongDanCham: 'Kể đủ 3 dụng cụ (0,5 điểm)\nNêu đúng công dụng bình tưới (0,5 điểm)' }),
+      taoCau({ cau: '9', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Bạn Nam đã chuẩn bị đủ vật liệu, dụng cụ để trồng cây vào chậu. Em hãy trình bày các bước trồng cây hoa vào chậu.', luaChon: [], dapAn: 'Cho giá thể vào chậu, đặt cây, lấp giá thể và ấn nhẹ, tưới nước.', huongDanCham: 'Chuẩn bị vật liệu, dụng cụ (0,5 điểm)\nĐặt cây, lấp đất và tưới nước (0,5 điểm)' }),
+      taoCau({ cau: '10', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Hãy nêu một biện pháp chăm sóc cây cảnh phù hợp sau khi trồng.', luaChon: [], dapAn: 'Tưới nước đủ ẩm vào sáng sớm hoặc chiều mát.', huongDanCham: 'Tưới nước đủ ẩm hoặc đặt nơi râm mát; hoặc đưa cây ra nắng gắt giữa trưa (1 điểm)' }),
+    ],
+  };
+}
+
+describe('Quy định 2 trang và phân bổ dòng trả lời', () => {
+  it('áp dụng giới hạn 2 trang cho Khoa học, Lịch sử và Địa lí, Công nghệ', () => {
+    expect(GIOI_HAN_TRANG.KHOA_HOC).toBe(2);
+    expect(GIOI_HAN_TRANG.LS_DL).toBe(2);
+    expect(GIOI_HAN_TRANG.CONG_NGHE).toBe(2);
+    expect(GIOI_HAN_TRANG.TOAN).toBe(3);
+  });
+
+  it('phân bổ ít dòng cho câu nêu một biện pháp và nhiều dòng hơn cho câu trình bày quy trình', () => {
+    const cau10 = taoCau({ cau: '10', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Hãy nêu một biện pháp chăm sóc cây cảnh phù hợp.' });
+    const cau9 = taoCau({ cau: '9', hinhThuc: 'TL', dang: 'TLN', diem: 1, deBai: 'Trình bày quy trình các bước trồng cây hoa vào chậu.' });
+    expect(soDongTraLoi(cau10, 'CONG_NGHE')).toBe(2);
+    expect(soDongTraLoi(cau9, 'CONG_NGHE')).toBeGreaterThanOrEqual(4);
+  });
+
+  it('đề Công nghệ mẫu ước lượng vừa 2 trang A4 phần học sinh', () => {
+    const kq = uocLuongDanTrangDe(taoDeCongNgheMau());
+    expect(kq.gioiHanTrang).toBe(2);
+    expect(kq.soTrangUocLuong).toBeLessThanOrEqual(2);
+    expect(kq.vuotTrang).toBe(false);
+  });
+});
+
+describe('Sửa lỗi biểu điểm và kiểm tra số học', () => {
+  it('xuất Word trắc nghiệm 1 điểm/câu không bị ghi cứng 0,5 điểm', async () => {
+    const doc = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I - NH 2026 - 2027', tenMon: 'CÔNG NGHỆ', thoiGianPhut: 35, lop: 4 }, taoDeCongNgheMau());
+    const buf = new Uint8Array(await Packer.toBuffer(doc));
+    const xml = new TextDecoder().decode((await docTepTrongZip(buf.buffer, 'word/document.xml')) ?? new Uint8Array());
+    expect(xml).toContain('Mỗi câu khoanh đúng được 1 điểm');
+    expect(xml).not.toContain('Mỗi câu khoanh đúng được 0,5 điểm');
+    expect(xml).toContain('Ý trả lời được chấp nhận');
+    expect(xml).toContain('Học sinh diễn đạt tương đương mà đúng ý vẫn cho đủ điểm');
+  });
+
+  it('hiển thị điểm từng câu trắc nghiệm khi các câu khác điểm nhau', async () => {
+    const de = taoDeCongNgheMau();
+    de.cau[0].diem = 0.5;
+    de.cau[1].diem = 1.5;
+    const doc = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I', tenMon: 'CÔNG NGHỆ', thoiGianPhut: 35, lop: 4 }, de);
+    const buf = new Uint8Array(await Packer.toBuffer(doc));
+    const xml = new TextDecoder().decode((await docTepTrongZip(buf.buffer, 'word/document.xml')) ?? new Uint8Array());
+    expect(xml).toContain('Điểm từng câu trắc nghiệm ghi theo bảng dưới đây');
+    expect(xml).not.toContain('Mỗi câu khoanh đúng được');
+  });
+
+  it('tính đúng quy tắc nêu 2 trong 3 ý và phát hiện lệch biểu điểm', () => {
+    expect(tongDiemHuongDanCham('Nêu hai trong ba ý sau:', 'Ý 1 (0,5 điểm)\nÝ 2 (0,5 điểm)\nÝ 3 (0,5 điểm)')).toBe(1);
+    const de = taoDeCongNgheMau();
+    de.cau[5].huongDanCham = 'Ý 1 (0,5 điểm)\nÝ 2 (0,5 điểm)\nÝ 3 (0,5 điểm)';
+    const loi = kiemTraBieuDiemDe(de);
+    expect(loi.length).toBe(1);
+    expect(loi[0]).toContain('Câu 6');
+    expect(loi[0]).toContain('1,5 điểm');
+    expect(loi[0]).toContain('1 điểm');
+  });
+});
+
+describe('Rà soát chất lượng câu hỏi và đáp án trên toàn đề', () => {
+  it('phát hiện đủ 5 tình huống lỗi chuyên môn trong đề Công nghệ mẫu', () => {
+    const cb = kiemTraChatLuongToanDe(taoDeCongNgheMau());
+    const loai = new Set(cb.map((x) => x.loai));
+    expect(loai.has('LO_TRONG_CAU_DAN')).toBe(true);
+    expect(loai.has('MAU_THUAN_GIA_THIET')).toBe(true);
+    expect(loai.has('BIEN_PHAP_KHONG_PHU_HOP')).toBe(true);
+    expect(loai.has('LO_DAP_AN_CHEO')).toBe(true);
+    expect(cb.some((x) => x.cauLienQuan.includes('Câu 1') && x.cauLienQuan.includes('Câu 6'))).toBe(true);
+    expect(cb.some((x) => x.cauLienQuan.includes('Câu 3') && x.cauLienQuan.includes('Câu 8'))).toBe(true);
+  });
+
+  it('không báo nhầm khi hai câu chỉ cùng chủ đề nhưng không lộ đáp án', () => {
+    const de: DeKiemTra = {
+      loai: 'DE',
+      ma_mon: 'KHOA_HOC',
+      ky_kiem_tra: 'CUOI_HK1',
+      phien_ban_dac_ta: 1,
+      cau: [
+        taoCau({ cau: '1', diem: 5, deBai: 'Thực vật cần yếu tố nào để quang hợp?', luaChon: ['Ánh sáng mặt trời', 'Bóng tối', 'Nhựa', 'Sắt'], dapAn: 'A' }),
+        taoCau({ cau: '2', hinhThuc: 'TL', dang: 'TLN', diem: 5, deBai: 'Nêu vai trò của rễ cây.', luaChon: [], dapAn: 'Hút nước và muối khoáng hòa tan trong đất, bám chặt giữ cây đứng vững.', huongDanCham: 'Hút nước và muối khoáng (2,5 điểm)\nGiữ cây đứng vững (2,5 điểm)' }),
+      ],
+    };
+    expect(kiemTraChatLuongToanDe(de)).toEqual([]);
+  });
+
+  it('tương thích luồng ma trận -> đặc tả -> tạo đề -> kiểm định với môn Công nghệ', () => {
+    const mtc = MAU_MA_TRAN_CHUNG.find((m) => m.ma_mon === 'CONG_NGHE')!;
+    const lc: LuaChon = {};
+    for (const nhom of cacNhomLuaChon(mtc)) lc[nhom.ma] = nhom.phuong_an[0].ma;
+    const mtr = taoMaTranRiengRong(mtc);
+    mtr.lua_chon_da_dung = lc;
+    mtr.cau_hoi = danhSachCau(mtc, lc).map((c) => ({ khoa: c.khoa, yccd: c.dong.yccd[0] }));
+    mtr.trang_thai = 'DA_XAC_NHAN';
+    const dt = taoDacTa(mtc, mtr, 1, { tuanKiemTra: 17 });
+    const de = taoDeTuDacTa(dt, 1);
+    const kq = kiemDinhDe(dt, de);
+    expect(kq.loi.length).toBeGreaterThan(0); // đề trống báo thiếu đề bài/đáp án
+  });
+
+  it('xuất bản Word mẫu khi có EXPORT_SAMPLE_DIR (Công nghệ, Khoa học, Lịch sử và Địa lí)', async () => {
+    const outDir = process.env.EXPORT_SAMPLE_DIR;
+    if (!outDir) return;
+    const { writeFileSync, mkdirSync } = await import('node:fs');
+    const path = await import('node:path');
+    mkdirSync(outDir, { recursive: true });
+
+    const mau = [
+      { mon: 'CONG_NGHE', tenMon: 'CÔNG NGHỆ', de: taoDeCongNgheMau() },
+      {
+        mon: 'KHOA_HOC',
+        tenMon: 'KHOA HỌC',
+        de: { ...taoDeCongNgheMau(), ma_mon: 'KHOA_HOC' },
+      },
+      {
+        mon: 'LS_DL',
+        tenMon: 'LỊCH SỬ VÀ ĐỊA LÍ',
+        de: { ...taoDeCongNgheMau(), ma_mon: 'LS_DL' },
+      },
+    ];
+    for (const m of mau) {
+      const doc = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I - NH 2026 - 2027', tenMon: m.tenMon, thoiGianPhut: 35, lop: 4 }, m.de);
+      writeFileSync(path.join(outDir, `De-${m.mon}-CUOI_HK1.docx`), await Packer.toBuffer(doc));
+    }
+  });
+});

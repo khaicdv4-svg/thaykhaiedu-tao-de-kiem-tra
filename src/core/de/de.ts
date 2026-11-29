@@ -13,6 +13,7 @@ import { xepDongTheoCau, type DacTa, type KieuHinhKem } from '@/core/dac-ta/dac-
 import { kiemDinhTiengViet, taoNoiDungTiengVietRong, type NoiDungTiengViet } from '@/core/de/tieng-viet';
 import type { KyKiemTraBaiDoc } from '@/core/reading-passages/quy-dinh';
 import { kiemTraDangBai } from '@/core/de/dang-bai';
+import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
 
 export type TrangThaiDe =
   | 'BAN_NHAP' | 'CAN_KIEM_TRA' | 'CO_LOI' | 'CAN_KIEM_TRA_LAI' // đang soạn
@@ -246,12 +247,26 @@ export function soDongTraLoi(c: Pick<CauDe, 'dang' | 'diem' | 'deBai'> & Partial
   // Bài toán có lời văn: 3 dòng lời giải, 3 dòng phép tính, 2 dòng đáp số
   if (laBaiToanLoiVan(c, maMon)) return SO_DONG_BAI_TOAN_LOI_VAN;
   const toan = maMon === 'TOAN';
+  if (!toan) {
+    const s = c.deBai.toLowerCase();
+    if (/đặt tính|giải bài toán|bài giải|lời giải/i.test(s)) return 6;
+    const nhieuYHoacQuyTrinh = /quy trình|các bước|trình bày|so sánh|phân tích|\b(ba|3|bốn|4)\s+(ý|biện pháp|lợi ích|cách|việc|lý do|nguyên nhân|dụng cụ|bước)\b/i.test(s);
+    const motYNgan = (/\b(một|1)\s+(biện pháp|lợi ích|cách|việc|lý do|nguyên nhân|tác dụng|ví dụ|ý|đặc điểm|vai trò|nhận xét)\b/i.test(s)
+      || /^(?:em\s+)?(?:hãy\s+)?(?:nêu|kể|ghi|chọn|viết)\s+(?:tên\s+)?(?:một|1)\b/i.test(s.trim()))
+      && !nhieuYHoacQuyTrinh && !/giải thích|vì sao|tại sao/i.test(s);
+    if (motYNgan) return c.diem >= 1.5 ? 3 : 2;
+    if (nhieuYHoacQuyTrinh) return Math.max(4, Math.min(6, Math.ceil(c.diem * 3) + 1));
+    if (/giải thích|vì sao|tại sao|\b(hai|2)\s+(ý|biện pháp|lợi ích|cách|việc|lý do|nguyên nhân|dụng cụ)\b/i.test(s)) {
+      return Math.max(3, Math.min(5, Math.ceil(c.diem * 3) + 1));
+    }
+    return Math.max(2, Math.min(5, Math.ceil(c.diem * 3) + 1));
+  }
   // Toán: 0,5 điểm 3 dòng, 1 điểm 4 dòng, 1,5 điểm 6 dòng (tổ giới hạn đề Toán 3 trang)
-  const goc = toan ? Math.ceil(c.diem * 3) + 1 : Math.ceil(c.diem * 4) + 1;
-  let n = Math.max(3, Math.min(toan ? 7 : 8, goc));
-  if (/đặt tính|giải bài toán|bài giải|lời giải/i.test(c.deBai)) n = Math.max(n, toan ? 5 : 6);
+  const goc = Math.ceil(c.diem * 3) + 1;
+  let n = Math.max(3, Math.min(7, goc));
+  if (/đặt tính|giải bài toán|bài giải|lời giải/i.test(c.deBai)) n = Math.max(n, 5);
   // Câu vẽ trực tiếp lên hình hoặc chỉ cần ghi một tên, một số: 2 dòng là đủ
-  if (toan && /(^|[\s,.])vẽ(?=[\s,.:]|$)|viết tên|ghi tên/i.test(c.deBai) && !/giải|tính/i.test(c.deBai)) n = 2;
+  if (/(^|[\s,.])vẽ(?=[\s,.:]|$)|viết tên|ghi tên/i.test(c.deBai) && !/giải|tính/i.test(c.deBai)) n = 2;
   return n;
 }
 
@@ -262,6 +277,7 @@ export function soDongToiThieu(c: Pick<CauDe, 'dang' | 'diem' | 'deBai'> & Parti
   // Bài toán có lời văn không bao giờ bị bớt dòng khi nén trang
   if (laBaiToanLoiVan(c, maMon)) return n;
   if (/giải bài toán|bài giải|lời giải/i.test(c.deBai) || (maMon === 'TOAN' && c.diem >= 1.5)) return Math.min(n, 4);
+  if (/quy trình|các bước/i.test(c.deBai)) return Math.min(n, 3);
   return Math.min(n, 2);
 }
 
@@ -447,6 +463,49 @@ export function khoaThuocPhanTV(khoa: string, phan: 'docHieu' | 'thanhTieng' | '
   return false;
 }
 
+const SO_CHU_MAP: Record<string, number> = { một: 1, hai: 2, ba: 3, bốn: 4, năm: 5 };
+const docSo = (s: string) => (/^\d+$/.test(s) ? Number(s) : (SO_CHU_MAP[s.toLowerCase()] ?? 0));
+
+/**
+ * Tính tổng điểm các ý ghi trong hướng dẫn chấm (tự luận), xử lý cả dạng "(0,5 điểm)" và "0,5 điểm".
+ * Với quy tắc chọn ý như "nêu hai trong ba ý" / "2/3 ý" / "tối đa 1 điểm", tính theo số ý tối đa được chấm.
+ */
+export function tongDiemHuongDanCham(deBai: string, huongDan: string): number | null {
+  const chinh = huongDan.split(/\n/).filter((d) => !/^\s*(lưu ý|ghi chú|điểm tối đa|tổng)\b/i.test(d)).join('\n');
+  const muc = [...chinh.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?!\s*tối\s*đa)/gi)]
+    .map((m) => Number(m[1].replace(',', '.')))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (!muc.length) return null;
+
+  const gop = `${deBai}\n${huongDan}`;
+  const mToiDa = /tối\s*đa\s*(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.exec(chinh);
+  if (mToiDa) return lamTron(Number(mToiDa[1].replace(',', '.')));
+
+  const mChon = /(?:nêu|chọn|đúng|trả lời)\s+(một|hai|ba|bốn|\d+)\s+(?:trong|\/)\s+(hai|ba|bốn|năm|\d+)\s+(?:ý|biện pháp|cách|lợi ích|ví dụ)/i.exec(gop);
+  if (mChon) {
+    const k = docSo(mChon[1]);
+    const n = docSo(mChon[2]);
+    if (k > 0 && n > k && muc.length >= n) {
+      return lamTron(muc.slice(0, k).reduce((s, x) => s + x, 0));
+    }
+  }
+  return lamTron(muc.reduce((s, x) => s + x, 0));
+}
+
+/** Kiểm tra số học biểu điểm toàn đề (bằng mã, không gọi AI). */
+export function kiemTraBieuDiemDe(de: Pick<DeKiemTra, 'ma_mon' | 'cau'>): string[] {
+  const loi: string[] = [];
+  for (const c of de.cau) {
+    if (c.hinhThuc !== 'TL' || c.dang === 'VIET' || !c.huongDanCham.trim()) continue;
+    const tongYd = tongDiemHuongDanCham(c.deBai, c.huongDanCham);
+    if (tongYd !== null && lamTron(tongYd) !== lamTron(c.diem)) {
+      const fmt = (x: number) => String(x).replace('.', ',');
+      loi.push(`${nhanCau(c)}: tổng điểm các ý trong hướng dẫn chấm là ${fmt(tongYd)} điểm, lệch với điểm của câu là ${fmt(c.diem)} điểm.`);
+    }
+  }
+  return loi;
+}
+
 /** Kiểm định đề với đặc tả mà nó kế thừa: khớp từng câu, từng điểm, nội dung và đáp án đầy đủ, không trùng câu. */
 export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiemDinhDe = {}): KetQuaKiemDinhDe {
   const phan = dacTaDu.ma_mon === 'TIENG_VIET' ? tuyChon.phan : undefined;
@@ -493,6 +552,7 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
   }
 
   for (const c of xepDongTheoCau(de.cau)) loi.push(...kiemDinhMotCau(c));
+  loi.push(...kiemTraBieuDiemDe(de));
 
   const hinhThucTheoCau = new Map<string, Set<HinhThucCau>>();
   for (const c of de.cau) {
@@ -538,6 +598,10 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
     if (/hình|bảng|biểu đồ|sơ đồ/i.test(c.deBai) && !c.ghiChuHinh.trim() && !(c.hinh ?? []).length) {
       canhBao.push(`${nhanCau(c)}: đề bài nhắc đến hình hoặc bảng nhưng chưa ghi mô tả để dàn trang.`);
     }
+  }
+
+  for (const cb of kiemTraChatLuongToanDe(de)) {
+    canhBao.push(`${cb.cau}: ${cb.giaiThich} Đề xuất: ${cb.deXuatSua}`);
   }
 
   return { hopLe: loi.length === 0, loi, canhBao };

@@ -2,7 +2,8 @@ import { tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
 import { NextRequest, NextResponse } from 'next/server';
 import { Packer } from 'docx';
 import { layDe, layDeTheoId, layDacTaCuaDe } from '@/lib/repositories/ma-tran-dac-ta.repository';
-import { dungHoSoDe, dungMaTranDacTa, dungTaiLieuDe, dungTaiLieuTiengViet, type ThongTinDe } from '@/core/de/xuat-word';
+import { dungHoSoDe, dungMaTranDacTa, dungTaiLieuDe, dungTaiLieuTiengViet, uocLuongDanTrangDe, type ThongTinDe } from '@/core/de/xuat-word';
+import { kiemTraBieuDiemDe } from '@/core/de/de';
 import { ghepDauBaiTheoMau } from '@/core/mau-de/ghep-mau';
 import { fileMauDangDung } from '@/lib/repositories/mau-de.repository';
 import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
@@ -61,12 +62,25 @@ export async function GET(req: NextRequest) {
         },
       });
     }
+    const xemThu = sp.get('xemThu') === '1';
+    if (sp.get('goi') !== 'matran' && !xemThu) {
+      const loiDiem = kiemTraBieuDiemDe(de.duLieu);
+      if (mon !== 'TIENG_VIET') {
+        const tong = Math.round(de.duLieu.cau.reduce((s, c) => s + c.diem, 0) * 100) / 100;
+        if (tong !== 10) loiDiem.push(`Tổng điểm toàn bài là ${String(tong).replace('.', ',')}, cần đúng 10 điểm.`);
+      }
+      if (loiDiem.length) {
+        return NextResponse.json({ error: `Chưa xuất chính thức do lệch biểu điểm: ${loiDiem.join(' ')}`, loiBieuDiem: loiDiem }, { status: 422 });
+      }
+    }
+    const danTrang = mon === 'TIENG_VIET' ? null : uocLuongDanTrangDe(de.duLieu);
     if (sp.get('goi') === 'hoso') {
       const dt = await layDacTaCuaDe(mon, ky, de.dacTaId);
       const kq = await theoMau(new Uint8Array(await Packer.toBuffer(dungHoSoDe(tt, dt.duLieu, de.duLieu))), mon, coMau);
       return new NextResponse(kq.tep as BodyInit, {
         headers: {
           'X-Mau-De': encodeURIComponent(kq.mau),
+          ...(danTrang ? { 'X-Dan-Trang': encodeURIComponent(JSON.stringify(danTrang)) } : {}),
           'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'Content-Disposition': `attachment; filename="HoSo-${mon}-${ky}.docx"`,
         },
@@ -78,6 +92,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(kq.tep as BodyInit, {
       headers: {
         'X-Mau-De': encodeURIComponent(kq.mau),
+        ...(danTrang ? { 'X-Dan-Trang': encodeURIComponent(JSON.stringify(danTrang)) } : {}),
         'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'Content-Disposition': `attachment; filename="${ten}"`,
       },
