@@ -562,6 +562,8 @@ export function khoaThuocPhanTV(khoa: string, phan: 'docHieu' | 'thanhTieng' | '
 const SO_CHU_MAP: Record<string, number> = { một: 1, hai: 2, ba: 3, bốn: 4, năm: 5 };
 const docSo = (s: string) => (/^\d+$/.test(s) ? Number(s) : (SO_CHU_MAP[s.toLowerCase()] ?? 0));
 
+export const DIEM_THANH_PHAN_TOI_THIEU = 0.5;
+
 export interface KetQuaPhanTichDiem {
   trangThai: 'HOP_LE' | 'MAU_THUAN' | 'CHUA_RO' | 'THIEU_DIEM_GOC';
   diemTinhDuoc: number;
@@ -631,10 +633,10 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
     .map((x) => x.trim())
     .filter((x) => x.length >= 4 && !/^(cách chấm|đáp án|chấp nhận cách nói|lưu ý|ghi chú)[:\s]/i.test(x));
   const yThieuDiem = cacCauY.filter(
-    (x) => !/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.test(x) && (/:\s*\.?$/.test(x) || DAU_HIEU_THIEU_DIEM_GOC.test(x)),
+    (x) => !/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.test(x) && (/:\s*\.?$/.test(x) || DAU_HIEU_THIEU_DIEM_GOC.test(x) || (muc.length > 0 && /:/.test(x) && !/ví dụ:/i.test(x))),
   );
   const coGhiMotNua = DAU_HIEU_THIEU_DIEM_GOC.test(chinh);
-  if (yThieuDiem.length > 0 && (coGhiMotNua || yThieuDiem.some((x) => /:\s*\.?$/.test(x)))) {
+  if (yThieuDiem.length > 0 && (coGhiMotNua || yThieuDiem.some((x) => /:\s*\.?$/.test(x) || (muc.length > 0 && /:/.test(x))))) {
     return {
       trangThai: 'THIEU_DIEM_GOC',
       diemTinhDuoc: 0,
@@ -646,6 +648,7 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
   if (!muc.length) return null;
 
   const mucDuong = muc.filter((x) => x.diem > 0);
+  const diemNhoHonToiThieu = [...new Set(mucDuong.map((x) => lamTron(x.diem)).filter((d) => d < DIEM_THANH_PHAN_TOI_THIEU))];
   if (!mucDuong.length) {
     return { trangThai: 'MAU_THUAN', diemTinhDuoc: 0, cachTinh: 'CONG_Y', doanLienQuan: chinh, phepTinh: '0' };
   }
@@ -740,6 +743,14 @@ export function kiemTraBieuDiemDe(de: Pick<DeKiemTra, 'ma_mon' | 'cau'>, canhBao
     if (c.hinhThuc !== 'TL' || c.dang === 'VIET' || !c.huongDanCham.trim()) continue;
     const kq = phanTichDiemHuongDan(c.deBai, c.huongDanCham, c.diem);
     if (!kq) continue;
+    const mucNho = [...new Set(
+      (c.huongDanCham.match(/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/gi) ?? [])
+        .map((m) => lamTron(Number(m.replace(/[^\d.,]/g, '').replace(',', '.'))))
+        .filter((d) => Number.isFinite(d) && d > 0 && d < DIEM_THANH_PHAN_TOI_THIEU),
+    )];
+    if (mucNho.length) {
+      loi.push(`${nhanCau(c)}: có mức điểm thành phần ${mucNho.map(fmt).join(', ')} điểm nhỏ hơn mức tối thiểu ${fmt(DIEM_THANH_PHAN_TOI_THIEU)} điểm.`);
+    }
     if (kq.trangThai === 'THIEU_DIEM_GOC') {
       canhBaoChuaRo?.push(`${nhanCau(c)}: Cần bổ sung điểm tối đa của từng ý (chưa rõ điểm gốc tại: "${kq.doanLienQuan.slice(0, 120)}").`);
     } else if (kq.trangThai === 'MAU_THUAN') {

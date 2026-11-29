@@ -49,16 +49,21 @@ function tuNoiDung(s: string): string[] {
   return chuanHoa(s).split(' ').filter((w) => w.length >= 2 && !HU_TU.has(w));
 }
 
+/** Tạo cụm 2 từ liên tiếp thật sự trong chuỗi gốc (không bắc cầu qua hư từ bị xóa như "giá thể [trong] chậu"). */
 function tachCumHaiTu(s: string): string[] {
-  const tu = tuNoiDung(s);
+  const tatCa = chuanHoa(s).split(' ').filter((w) => w.length >= 2);
   const kq: string[] = [];
-  for (let i = 0; i < tu.length - 1; i++) kq.push(`${tu[i]} ${tu[i + 1]}`);
+  for (let i = 0; i < tatCa.length - 1; i++) {
+    const a = tatCa[i];
+    const b = tatCa[i + 1];
+    if (!HU_TU.has(a) && !HU_TU.has(b)) kq.push(`${a} ${b}`);
+  }
   return kq;
 }
 
 /**
  * Tách các ý chấm riêng lẻ từ đáp án & hướng dẫn chấm của câu đích.
- * Hỗ trợ tách theo dòng, chấm phẩy, dấu chấm kết thúc câu, (1)(2)(3), hoặc Bước 1/2/3.
+ * Bỏ các dòng quy định không cho điểm / trừ điểm (0 điểm, không cho điểm).
  * Gộp các ý trùng ngữ nghĩa giữa đáp án và hướng dẫn chấm để tránh cảnh báo lặp.
  */
 function tachYChamDich(c: CauDe): string[] {
@@ -68,7 +73,8 @@ function tachYChamDich(c: CauDe): string[] {
       .map((x) => x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)?/gi, '').trim())
       .filter((x) =>
         x.length >= 8
-        && !/^(lưu ý|ghi chú|điểm tối đa|tổng|cách chấm|đáp án|chấp nhận cách nói|học sinh chỉ kể|nêu đúng\s+\w+\s+trong\s+các)/i.test(x),
+        && !/^(lưu ý|ghi chú|điểm tối đa|tổng|cách chấm|đáp án|chấp nhận cách nói|học sinh chỉ kể|nêu đúng\s+\w+\s+trong\s+các)/i.test(x)
+        && !/(không cho điểm|không tính điểm|0\s*điểm|bỏ trống)/i.test(x),
       );
 
   const hd = tach(c.huongDanCham);
@@ -189,6 +195,15 @@ function kiemTraBienPhapKhongPhuHop(c: CauDe): CanhBaoChatLuong | null {
  * (tối thiểu 2 cụm 2-từ không trùng nhau hoặc chứa mệnh đề ý chấm >= 14 ký tự, hoặc chứa >= 2 thành phần liệt kê trong ý chấm).
  */
 function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
+  // Các cụm 2 từ xuất hiện ở >= 3 câu trong đề là thuật ngữ chủ đề chung, không tính là bằng chứng lộ đáp án
+  const tanSuatCum = new Map<string, number>();
+  for (const c of cau) {
+    for (const cum of new Set(tachCumHaiTu(`${c.deBai} ${c.luaChon.join(' ')}`))) {
+      tanSuatCum.set(cum, (tanSuatCum.get(cum) ?? 0) + 1);
+    }
+  }
+  const cumChuDeChung = new Set([...tanSuatCum.entries()].filter(([, n]) => n >= 3).map(([k]) => k));
+
   // Gom theo (khoa câu đích + ý chấm)
   const nhomTheoY = new Map<string, {
     dich: CauDe;
@@ -203,8 +218,7 @@ function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
 
     for (const yCham of cacY) {
       const yChuan = chuanHoa(yCham);
-      const cumY = [...new Set(tachCumHaiTu(yCham))];
-      // Bỏ qua các ý chấm quá ngắn hoặc chỉ là khung điểm chung ("nêu được ý 1")
+      const cumY = [...new Set(tachCumHaiTu(yCham))].filter((x) => !cumChuDeChung.has(x));
       if (cumY.length < 2 && yChuan.length < 16) continue;
 
       for (const nguon of cau) {
@@ -214,10 +228,9 @@ function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
 
         for (const doan of doanThay) {
           const doanChuan = chuanHoa(doan);
-          const cumDoan = new Set(tachCumHaiTu(doan));
+          const cumDoan = new Set(tachCumHaiTu(doan).filter((x) => !cumChuDeChung.has(x)));
           const cumTrung = cumY.filter((x) => cumDoan.has(x));
 
-          // Kiểm tra liệt kê nhiều thành phần trong ý chấm (vd: "xẻng nhỏ, bình tưới, găng tay")
           const thanhPhan = yCham
             .split(/[,;]+/)
             .map((p) => chuanHoa(p))

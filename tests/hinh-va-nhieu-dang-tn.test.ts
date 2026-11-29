@@ -180,14 +180,14 @@ describe('III. Tách Đáp án tham khảo và Hướng dẫn chấm (Câu 9, C�
         taoCau({ cau: '5' }),
         taoCau({ cau: '6', hinhThuc: 'TL', dang: 'TLN', dapAn: 'Trang trí lớp học; làm sạch không khí.', huongDanCham: 'Mỗi ý đúng: 0,5 điểm' }),
         taoCau({ cau: '7', hinhThuc: 'TL', dang: 'TLN', dapAn: 'Chậu nhựa nhẹ, chậu xi măng nặng.', huongDanCham: 'Nêu đúng mỗi chậu: 0,5 điểm' }),
-        taoCau({ cau: '8', hinhThuc: 'TL', dang: 'TLN', dapAn: 'Bình tưới – tưới nước; xẻng nhỏ – xúc đất; găng tay – bảo vệ tay.', huongDanCham: 'Mỗi cặp đúng 0,3–0,4 điểm (tối đa 1 điểm)' }),
+        taoCau({ cau: '8', hinhThuc: 'TL', dang: 'TLN', dapAn: 'Bình tưới – tưới nước; xẻng nhỏ – xúc đất.', huongDanCham: 'Mỗi cặp đúng 0,5 điểm (tối đa 1 điểm)' }),
         taoCau({
           cau: '9',
           hinhThuc: 'TL',
           dang: 'TLN',
           deBai: 'Em hãy trình bày các bước gieo hạt hoa vào chậu.',
           dapAn: '(1) Chuẩn bị hạt giống, chậu, giá thể và dụng cụ gieo hạt.\n(2) Cho giá thể vào chậu.\n(3) Gieo hạt rồi phủ giá thể lên hạt.\n(4) Tưới nước nhẹ lên bề mặt giá thể.',
-          huongDanCham: 'Mỗi bước đúng nội dung và đúng thứ tự được 0,25 điểm, tối đa 1 điểm.',
+          huongDanCham: 'Chuẩn bị và cho giá thể vào chậu: 0,5 điểm.\nGieo hạt, lấp giá thể và tưới nước nhẹ: 0,5 điểm.',
         }),
         taoCau({
           cau: '10',
