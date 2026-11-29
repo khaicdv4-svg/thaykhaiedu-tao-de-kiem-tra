@@ -128,6 +128,31 @@ describe('Sửa lỗi biểu điểm và kiểm tra số học', () => {
     expect(canhBao.some((x) => x.includes('Câu 8') && x.includes('Cần xác nhận cách tính điểm'))).toBe(true);
   });
 
+  it('xử lý đúng trọng số khác nhau trên cùng dòng, mức bộ phận khi chỉ nêu tên, lệch 0,4 thật và thiếu điểm gốc', () => {
+    // 1. Trọng số khác nhau (0,4 + 0,3 + 0,3) kèm mức chỉ nêu tên (không cộng mức bộ phận)
+    const kqDu = phanTichDiemHuongDan(
+      'Nêu 3 cặp dụng cụ - công việc.',
+      'Bình tưới – tưới nước (0,4 điểm, nếu chỉ nêu tên được 0,2 điểm), xẻng nhỏ – xúc đất (0,3 điểm), găng tay – bảo vệ tay (0,3 điểm)',
+      1,
+    );
+    expect(kqDu?.trangThai).toBe('HOP_LE');
+    expect(kqDu?.diemTinhDuoc).toBe(1);
+
+    // 2. Dữ liệu thực sự cộng ra 0,4/1 -> giữ lỗi đỏ và hiển thị phép tính (0,2 + 0,2)
+    const deLech = taoDeCongNgheMau();
+    deLech.cau[7].huongDanCham = 'Cặp 1 (0,2 điểm)\nCặp 2 (0,2 điểm)';
+    const loiLech = kiemTraBieuDiemDe(deLech);
+    expect(loiLech).toHaveLength(1);
+    expect(loiLech[0]).toContain('0,4 điểm (0,2 + 0,2)');
+
+    // 3. Thiếu điểm gốc ("một nửa số điểm của ý đó" + chỗ sau dấu ":" bị trống) -> báo Cần bổ sung điểm tối đa của từng ý, không kết luận 0,4
+    const deThieuGoc = taoDeCongNgheMau();
+    deThieuGoc.cau[7].huongDanCham = 'Nêu đúng xẻng nhỏ cho việc xúc giá thể: . Nêu đúng bình tưới cây cho việc tưới nước: . Nêu đúng găng tay làm vườn cho việc giữ tay sạch, an toàn: . Học sinh chỉ kể tên dụng cụ mà không ghép đúng với việc: mỗi dụng cụ được một nửa số điểm của ý đó. Chấp nhận cách nói tương đương (ví dụ: bình tưới, bình nước nhỏ, xẻng con, bao tay làm vườn).';
+    const cbThieu: string[] = [];
+    expect(kiemTraBieuDiemDe(deThieuGoc, cbThieu)).toEqual([]);
+    expect(cbThieu.some((x) => x.includes('Câu 8') && x.includes('Cần bổ sung điểm tối đa của từng ý'))).toBe(true);
+  });
+
   it('đối chiếu nội dung XML xuất Word khớp cùng phiên bản đề và phát hiện mẫu sai 0,5đ', async () => {
     const de = taoDeCongNgheMau();
     const doc = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I', tenMon: 'CÔNG NGHỆ', thoiGianPhut: 35, lop: 4 }, de);
@@ -158,6 +183,30 @@ describe('Rà soát chất lượng câu hỏi và đáp án trên toàn đề',
     expect(cb.some((x) => x.cauLienQuan.includes('Câu 1') && x.cauLienQuan.includes('Câu 6') && !!x.trichDoanNguon && !!x.trichDoanDich)).toBe(true);
     expect(cb.some((x) => x.cauLienQuan.includes('Câu 3') && x.cauLienQuan.includes('Câu 8'))).toBe(true);
     expect(cb.filter((x) => x.loai === 'LO_DAP_AN_CHEO' && x.cau === 'Câu 9')).toEqual([]);
+  });
+
+  it('gộp ý trùng giữa đáp án và hướng dẫn chấm, chỉ trích câu liên quan và xét từng bước gieo hạt câu 9', () => {
+    const de = taoDeCongNgheMau();
+    // Câu 2 có thêm chi tiết màu sắc, kiểu dáng ở câu đầu, chỉ câu thứ hai nhắc lỗ thoát nước
+    de.cau[1].deBai = 'Chậu hoa có màu đỏ, kiểu dáng tròn và nặng. Lỗ thoát nước ở đáy chậu giúp cây không bị úng rễ.';
+    de.cau[8].deBai = 'Em hãy trình bày các bước gieo hạt hoa vào chậu.';
+    de.cau[8].dapAn = 'Bước 1: Cho giá thể vào chậu.\nBước 2: Gieo hạt và lấp đất nhẹ.\nBước 3: Tưới nước giữ ẩm bằng bình tưới.';
+    de.cau[8].huongDanCham = 'Cho giá thể vào chậu (0,25 điểm)\nGieo hạt và lấp đất nhẹ (0,5 điểm)\nTưới nước giữ ẩm (0,25 điểm)';
+    const cb = kiemTraChatLuongToanDe(de);
+    // Câu 9 chỉ nhắc chung "chậu", "giá thể", "bình tưới" chưa đủ để kết luận lộ quy trình gieo hạt
+    expect(cb.filter((x) => x.loai === 'LO_DAP_AN_CHEO' && x.cau === 'Câu 9')).toEqual([]);
+    // Các phát hiện dùng chiều Câu nguồn -> Câu đích
+    const cheo = cb.filter((x) => x.loai === 'LO_DAP_AN_CHEO');
+    expect(cheo.every((x) => x.cauLienQuan.length === 2)).toBe(true);
+
+    // Câu 7 nhiều ý trên 1 dòng: nếu câu 2 chỉ nhắc lỗ thoát nước ở đáy thì không trích kèm màu sắc, kiểu dáng, độ nặng nhẹ
+    const de2 = taoDeCongNgheMau();
+    de2.cau[1].deBai = 'Lỗ thoát nước ở đáy chậu có tác dụng gì?';
+    de2.cau[1].luaChon = ['Giúp thoát nước thừa, tránh ngập úng rễ cây', 'Giúp chậu nhẹ hơn', 'Trang trí chậu', 'Giữ bụi đất'];
+    de2.cau[6].dapAn = 'Độ nặng nhẹ: chậu nhựa nhẹ, chậu xi măng nặng hơn. Đáy chậu: cả hai chậu đều có lỗ thoát nước ở đáy. Màu sắc, kiểu dáng: chậu có nhiều màu sắc, kiểu dáng khác nhau.';
+    de2.cau[6].huongDanCham = '';
+    const cb2 = kiemTraChatLuongToanDe(de2).filter((x) => x.loai === 'LO_DAP_AN_CHEO' && x.cau === 'Câu 7');
+    expect(cb2.every((x) => !x.trichDoanDich?.includes('Màu sắc') && !x.trichDoanDich?.includes('Độ nặng nhẹ'))).toBe(true);
   });
 
   it('không báo nhầm khi hai câu chỉ cùng chủ đề nhưng không lộ đáp án', () => {

@@ -56,18 +56,45 @@ function tachCumHaiTu(s: string): string[] {
   return kq;
 }
 
-/** Tách các câu/ý chấm riêng lẻ từ đáp án & hướng dẫn chấm của câu đích. */
+/**
+ * Tách các ý chấm riêng lẻ từ đáp án & hướng dẫn chấm của câu đích.
+ * Hỗ trợ tách theo dòng, chấm phẩy, dấu chấm kết thúc câu, (1)(2)(3), hoặc Bước 1/2/3.
+ * Gộp các ý trùng ngữ nghĩa giữa đáp án và hướng dẫn chấm để tránh cảnh báo lặp.
+ */
 function tachYChamDich(c: CauDe): string[] {
-  const raw = `${c.dapAn}\n${c.huongDanCham}`
-    .split(/[\n;]+/)
-    .map((x) => x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)?/gi, '').trim())
-    .filter((x) => x.length >= 8 && !/^(lưu ý|ghi chú|điểm tối đa|tổng)\b/i.test(x));
-  return [...new Set(raw)];
+  const tach = (s: string) =>
+    s
+      .split(/\n+|;\s*|(?<!\d)\.\s+|(?=\(\d+\)\s+)|(?=Bước\s+\d+[:.])/i)
+      .map((x) => x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)?/gi, '').trim())
+      .filter((x) =>
+        x.length >= 8
+        && !/^(lưu ý|ghi chú|điểm tối đa|tổng|cách chấm|đáp án|chấp nhận cách nói|học sinh chỉ kể|nêu đúng\s+\w+\s+trong\s+các)/i.test(x),
+      );
+
+  const hd = tach(c.huongDanCham);
+  const da = tach(c.dapAn);
+  const kq = [...hd];
+  for (const yDa of da) {
+    const tuDa = new Set(tuNoiDung(yDa));
+    const daCo = kq.some((yHd) => {
+      const tuHd = tuNoiDung(yHd);
+      if (!tuHd.length || !tuDa.size) return false;
+      const giao = tuHd.filter((w) => tuDa.has(w)).length;
+      return giao / Math.min(tuHd.length, tuDa.size) >= 0.6;
+    });
+    if (!daCo) kq.push(yDa);
+  }
+  return kq;
 }
 
-/** Tách các đoạn nguyên văn mà học sinh nhìn thấy ở câu nguồn (câu dẫn + từng phương án). */
+/** Tách từng câu văn / phương án nhỏ mà học sinh nhìn thấy ở câu nguồn để chỉ trích đúng vế liên quan. */
 function cacDoanHocSinhThay(c: CauDe): string[] {
-  return [c.deBai.trim(), ...c.luaChon.map((x) => x.trim())].filter((x) => x.length >= 6);
+  const cauDan = c.deBai
+    .split(/(?<=[.?!])\s+|\n+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length >= 6);
+  const pa = c.luaChon.map((x) => x.trim()).filter((x) => x.length >= 6);
+  return [...cauDan, ...pa];
 }
 
 /** 1. Lộ đáp án ngay trong câu dẫn (ví dụ hỏi chất liệu của "chậu nhựa" và "chậu xi măng"). */
@@ -229,16 +256,17 @@ function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
     const tenDich = nhanCau(g.dich);
     const dsNguon = g.nguon.map((n) => n.ten);
     const trichNguon = g.nguon.map((n) => `${n.ten}: "${n.trichDoan}"`).join(' | ');
+    const capThongTin = g.nguon.map((n) => n.bangChung).join('; ');
     kq.push({
       khoa: g.dich.khoa,
       cau: tenDich,
-      cauLienQuan: [...dsNguon, tenDich],
+      cauLienQuan: [dsNguon.join(', '), tenDich],
       loai: 'LO_DAP_AN_CHEO',
-      tomTat: `Học sinh có thể dựa vào ${dsNguon.join(', ')} để lấy điểm ý "${g.yCham}" của ${tenDich}.`,
+      tomTat: `${dsNguon.join(', ')} cung cấp "${capThongTin}", học sinh có thể trả lời ý "${g.yCham}" của ${tenDich}.`,
       trichDoanNguon: trichNguon,
-      trichDoanDich: `Yêu cầu ${tenDich}: "${g.dich.deBai.trim()}" — Ý chấm: "${g.yCham}"`,
-      giaiThich: `Phần học sinh nhìn thấy ở ${dsNguon.join(', ')} cung cấp trực tiếp nội dung (${g.nguon.map((n) => n.bangChung).join('; ')}) trùng với ý chấm "${g.yCham}" của ${tenDich}.`,
-      deXuatSua: `Điều chỉnh ${dsNguon.join(' / ')} hoặc thay ý hỏi của ${tenDich} để học sinh không lấy được đáp án từ câu khác.`,
+      trichDoanDich: `Ý chấm ${tenDich}: "${g.yCham}"`,
+      giaiThich: `Phần học sinh nhìn thấy ở ${dsNguon.join(', ')} nêu trực tiếp "${capThongTin}", trùng với ý chấm "${g.yCham}" của ${tenDich}.`,
+      deXuatSua: `Điều chỉnh ${dsNguon.join(' / ')} hoặc đổi ý hỏi của ${tenDich} để không gợi ý đáp án.`,
       doiMucDoHoacYccd: `Khi sửa ${dsNguon.join(' / ')} hoặc ${tenDich}, kiểm tra lại để giữ đúng YCCĐ và mức độ trong ma trận.`,
     });
   }

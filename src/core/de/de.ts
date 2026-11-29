@@ -467,40 +467,91 @@ const SO_CHU_MAP: Record<string, number> = { một: 1, hai: 2, ba: 3, bốn: 4, 
 const docSo = (s: string) => (/^\d+$/.test(s) ? Number(s) : (SO_CHU_MAP[s.toLowerCase()] ?? 0));
 
 export interface KetQuaPhanTichDiem {
-  trangThai: 'HOP_LE' | 'MAU_THUAN' | 'CHUA_RO';
+  trangThai: 'HOP_LE' | 'MAU_THUAN' | 'CHUA_RO' | 'THIEU_DIEM_GOC';
   diemTinhDuoc: number;
-  cachTinh: 'CONG_Y' | 'MUC_THAY_THE' | 'CHON_K_TRONG_N' | 'TOI_DA' | 'CHUA_RO';
+  cachTinh: 'CONG_Y' | 'MUC_THAY_THE' | 'CHON_K_TRONG_N' | 'TOI_DA' | 'CHUA_RO' | 'THIEU_DIEM_GOC';
   doanLienQuan: string;
+  phepTinh?: string;
 }
 
 const DAU_HIEU_MUC_THAY_THE = /(hoặc|chỉ\s+nêu|mới\s+nêu|chưa\s+đầy\s+đủ|chưa\s+rõ|không\s+trả\s+lời|trả\s+lời\s+đầy\s+đủ|làm\s+đúng\s+cả|cả\s+\d+\s+ý|đúng\s+\d+\s+trong|mức\s+tối\s+đa|sai\s+hoàn\s+toàn)/i;
+const DAU_HIEU_THIEU_DIEM_GOC = /(một\s+nửa\s+số\s+điểm(\s+của\s+ý(\s+đó)?)?|1\/2\s+số\s+điểm|nửa\s+số\s+điểm)/i;
+
+/** Tách chuỗi theo dấu phẩy/chấm phẩy ở ngoài ngoặc đơn (tránh cắt nhầm số thập phân 0,4 hay ghi chú trong ngoặc). */
+function tachNgoaiNgoac(s: string): string[] {
+  const kq: string[] = [];
+  let batDau = 0;
+  let ngoac = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '(') ngoac++;
+    else if (ch === ')' && ngoac > 0) ngoac--;
+    else if (ngoac === 0 && (ch === '\n' || ch === ';')) {
+      kq.push(s.slice(batDau, i).trim());
+      batDau = i + 1;
+    } else if (ngoac === 0 && ch === ',' && !/^\d/.test(s.slice(i + 1)) && /\d+(?:[.,]\d+)?\s*(?:điểm|đ)/i.test(s.slice(batDau, i))) {
+      kq.push(s.slice(batDau, i).trim());
+      batDau = i + 1;
+    }
+  }
+  kq.push(s.slice(batDau).trim());
+  return kq.filter(Boolean);
+}
+
+/** Tách một đoạn thành các mục điểm riêng (kể cả khi nhiều ý có điểm nằm trên cùng một dòng). */
+function tachCacMucDiem(chinh: string): { doan: string; diem: number }[] {
+  const ketQua: { doan: string; diem: number }[] = [];
+  for (const c of tachNgoaiNgoac(chinh)) {
+    const ms = [...c.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?!\s*tối\s*đa)/gi)]
+      .map((m) => Number(m[1].replace(',', '.')))
+      .filter((n) => Number.isFinite(n) && n >= 0);
+    if (!ms.length) continue;
+    // Nếu trong cùng một ý có mức bộ phận ("nếu chỉ nêu tên", "một phần") thì lấy mức tối đa của ý đó
+    const diemCum = ms.length > 1 && /\b(nếu\s+chỉ|chỉ\s+nêu|chỉ\s+viết|một\s+phần)\b/i.test(c) ? Math.max(...ms) : ms[0];
+    ketQua.push({ doan: c, diem: diemCum });
+  }
+  return ketQua;
+}
 
 /**
  * Phân tích biểu điểm của một câu tự luận từ văn bản hướng dẫn chấm:
- * - Các ý độc lập: cộng điểm.
- * - Các mức thay thế nhau (ví dụ 1; 0,5; 0,25 hoặc 1; 0,5; 0): lấy mức cao nhất.
- * - Quy tắc chọn k trong n ý ("nêu hai trong ba ý"): cộng k mức cao nhất.
- * - Văn bản tự do chưa rõ cách cộng/thay thế: trả CHUA_RO để nhắc xác nhận, không báo đỏ sai.
+ * - Thiếu điểm gốc (chỉ ghi "một nửa số điểm của ý đó"): báo THIEU_DIEM_GOC, không tự đoán.
+ * - Các ý độc lập: cộng điểm theo đúng trọng số từng ý (không mặc định bằng nhau).
+ * - Các mức thay thế nhau (1; 0,5; 0,25 hoặc 1; 0,5; 0): lấy mức cao nhất.
+ * - Quy tắc chọn k trong n ý ("nêu hai trong ba ý"): cộng k mức đầu.
+ * - Văn bản tự do chưa rõ cách cộng/thay thế: trả CHUA_RO để nhắc xác nhận.
  */
 export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: number): KetQuaPhanTichDiem | null {
   const dongGoc = huongDan.split(/\n/).filter((d) => !/^\s*(lưu ý|ghi chú|điểm tối đa|tổng)\b/i.test(d));
   const chinh = dongGoc.join('\n').trim();
   if (!chinh) return null;
 
-  // Tách từng mục theo dòng hoặc dấu chấm phẩy
-  const cacDoan = chinh.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean);
-  const muc = cacDoan
-    .map((doan) => {
-      const m = /(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?!\s*tối\s*đa)/i.exec(doan);
-      return m ? { doan, diem: Number(m[1].replace(',', '.')) } : null;
-    })
-    .filter((x): x is { doan: string; diem: number } => !!x && Number.isFinite(x.diem) && x.diem >= 0);
+  const muc = tachCacMucDiem(chinh);
+  const fmt = (x: number) => String(lamTron(x)).replace('.', ',');
+
+  // Tách từng câu/ý độc lập để phát hiện chính xác ý bị thiếu điểm gốc (kể cả khi viết liền trên 1 dòng như "...: .")
+  const cacCauY = chinh
+    .split(/\n+|;\s*|(?<!\d)\.\s+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length >= 4 && !/^(cách chấm|đáp án|chấp nhận cách nói|lưu ý|ghi chú)[:\s]/i.test(x));
+  const yThieuDiem = cacCauY.filter(
+    (x) => !/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.test(x) && (/:\s*\.?$/.test(x) || DAU_HIEU_THIEU_DIEM_GOC.test(x)),
+  );
+  const coGhiMotNua = DAU_HIEU_THIEU_DIEM_GOC.test(chinh);
+  if (yThieuDiem.length > 0 && (coGhiMotNua || yThieuDiem.some((x) => /:\s*\.?$/.test(x)))) {
+    return {
+      trangThai: 'THIEU_DIEM_GOC',
+      diemTinhDuoc: 0,
+      cachTinh: 'THIEU_DIEM_GOC',
+      doanLienQuan: yThieuDiem.join('; '),
+    };
+  }
 
   if (!muc.length) return null;
 
   const mucDuong = muc.filter((x) => x.diem > 0);
   if (!mucDuong.length) {
-    return { trangThai: 'MAU_THUAN', diemTinhDuoc: 0, cachTinh: 'CONG_Y', doanLienQuan: chinh };
+    return { trangThai: 'MAU_THUAN', diemTinhDuoc: 0, cachTinh: 'CONG_Y', doanLienQuan: chinh, phepTinh: '0' };
   }
 
   const mToiDa = /tối\s*đa\s*(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.exec(chinh);
@@ -511,26 +562,28 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
       diemTinhDuoc: td,
       cachTinh: 'TOI_DA',
       doanLienQuan: chinh,
+      phepTinh: fmt(td),
     };
   }
 
   const gop = `${deBai}\n${chinh}`;
-  const mChon = /(?:nêu|chọn|đúng|trả lời)\s+(một|hai|ba|bốn|\d+)\s+(?:trong|\/)\s+(hai|ba|bốn|năm|\d+)\s+(?:ý|biện pháp|cách|lợi ích|ví dụ)/i.exec(gop);
+  const mChon = /(?:nêu|chọn|đúng|trả lời)\s+(?:đúng\s+)?(một|hai|ba|bốn|\d+)\s+(?:trong(?:\s+các)?|\/)\s+(hai|ba|bốn|năm|\d+)?\s*(?:ý|biện pháp|cách|lợi ích|ví dụ)/i.exec(gop);
   if (mChon) {
     const k = docSo(mChon[1]);
-    const n = docSo(mChon[2]);
+    const n = mChon[2] ? docSo(mChon[2]) : mucDuong.length;
     if (k > 0 && n > k && mucDuong.length >= n) {
-      const td = lamTron(mucDuong.slice(0, k).reduce((s, x) => s + x.diem, 0));
+      const chon = mucDuong.slice(0, k);
+      const td = lamTron(chon.reduce((s, x) => s + x.diem, 0));
       return {
         trangThai: td === lamTron(diemCau) ? 'HOP_LE' : 'MAU_THUAN',
         diemTinhDuoc: td,
         cachTinh: 'CHON_K_TRONG_N',
         doanLienQuan: chinh,
+        phepTinh: chon.map((x) => fmt(x.diem)).join(' + '),
       };
     }
   }
 
-  // Nếu chỉ có 1 mức điểm > 0 (kể cả kèm mức 0 điểm)
   if (mucDuong.length === 1) {
     const d = lamTron(mucDuong[0].diem);
     return {
@@ -538,13 +591,14 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
       diemTinhDuoc: d,
       cachTinh: muc.length > 1 ? 'MUC_THAY_THE' : 'CONG_Y',
       doanLienQuan: chinh,
+      phepTinh: fmt(d),
     };
   }
 
   const tongCong = lamTron(mucDuong.reduce((s, x) => s + x.diem, 0));
   const caoNhat = lamTron(Math.max(...mucDuong.map((x) => x.diem)));
+  const phepCong = mucDuong.map((x) => fmt(x.diem)).join(' + ');
 
-  // Dãy điểm giảm dần chặt (hoặc không tăng có kèm 0 điểm / từ khóa mức thay thế) -> các mức thay thế nhau
   const giamDanChat = muc.every((x, i) => i === 0 || x.diem < muc[i - 1].diem);
   const coTuKhoaThayThe = muc.some((x) => DAU_HIEU_MUC_THAY_THE.test(x.doan)) || muc.some((x) => x.diem === 0);
   const coSoLuongGiam = muc.some((x) => /\b(\d+|ba|hai|một)\s+(dụng cụ|ý|bước|biện pháp|lợi ích)\b/i.test(x.doan)) && giamDanChat;
@@ -555,24 +609,23 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
       diemTinhDuoc: caoNhat,
       cachTinh: 'MUC_THAY_THE',
       doanLienQuan: chinh,
+      phepTinh: `max(${muc.map((x) => fmt(x.diem)).join('; ')})`,
     };
   }
 
   if (tongCong === lamTron(diemCau)) {
-    return { trangThai: 'HOP_LE', diemTinhDuoc: tongCong, cachTinh: 'CONG_Y', doanLienQuan: chinh };
+    return { trangThai: 'HOP_LE', diemTinhDuoc: tongCong, cachTinh: 'CONG_Y', doanLienQuan: chinh, phepTinh: phepCong };
   }
 
-  // Nếu tổng các ý nhỏ hơn điểm câu thì chắc chắn thiếu điểm -> mâu thuẫn
   if (tongCong < lamTron(diemCau)) {
-    return { trangThai: 'MAU_THUAN', diemTinhDuoc: tongCong, cachTinh: 'CONG_Y', doanLienQuan: chinh };
+    return { trangThai: 'MAU_THUAN', diemTinhDuoc: tongCong, cachTinh: 'CONG_Y', doanLienQuan: chinh, phepTinh: phepCong };
   }
 
-  // Tổng > điểm câu và cao nhất <= điểm câu nhưng chưa rõ là cộng hay thay thế nhau -> nhắc xác nhận
   if (caoNhat <= lamTron(diemCau)) {
-    return { trangThai: 'CHUA_RO', diemTinhDuoc: tongCong, cachTinh: 'CHUA_RO', doanLienQuan: chinh };
+    return { trangThai: 'CHUA_RO', diemTinhDuoc: tongCong, cachTinh: 'CHUA_RO', doanLienQuan: chinh, phepTinh: phepCong };
   }
 
-  return { trangThai: 'MAU_THUAN', diemTinhDuoc: tongCong, cachTinh: 'CONG_Y', doanLienQuan: chinh };
+  return { trangThai: 'MAU_THUAN', diemTinhDuoc: tongCong, cachTinh: 'CONG_Y', doanLienQuan: chinh, phepTinh: phepCong };
 }
 
 /**
@@ -580,7 +633,7 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
  */
 export function tongDiemHuongDanCham(deBai: string, huongDan: string, diemCau = 0): number | null {
   const kq = phanTichDiemHuongDan(deBai, huongDan, diemCau);
-  return kq ? kq.diemTinhDuoc : null;
+  return kq && kq.trangThai !== 'THIEU_DIEM_GOC' ? kq.diemTinhDuoc : null;
 }
 
 /** Kiểm tra số học biểu điểm toàn đề (bằng mã, không gọi AI). */
@@ -591,8 +644,11 @@ export function kiemTraBieuDiemDe(de: Pick<DeKiemTra, 'ma_mon' | 'cau'>, canhBao
     if (c.hinhThuc !== 'TL' || c.dang === 'VIET' || !c.huongDanCham.trim()) continue;
     const kq = phanTichDiemHuongDan(c.deBai, c.huongDanCham, c.diem);
     if (!kq) continue;
-    if (kq.trangThai === 'MAU_THUAN') {
-      loi.push(`${nhanCau(c)}: tổng điểm theo hướng dẫn chấm là ${fmt(kq.diemTinhDuoc)} điểm, lệch với điểm của câu là ${fmt(c.diem)} điểm.`);
+    if (kq.trangThai === 'THIEU_DIEM_GOC') {
+      canhBaoChuaRo?.push(`${nhanCau(c)}: Cần bổ sung điểm tối đa của từng ý (chưa rõ điểm gốc tại: "${kq.doanLienQuan.slice(0, 120)}").`);
+    } else if (kq.trangThai === 'MAU_THUAN') {
+      const ct = kq.phepTinh && kq.phepTinh.includes('+') ? ` (${kq.phepTinh})` : '';
+      loi.push(`${nhanCau(c)}: tổng điểm theo hướng dẫn chấm là ${fmt(kq.diemTinhDuoc)} điểm${ct}, lệch với điểm của câu là ${fmt(c.diem)} điểm.`);
     } else if (kq.trangThai === 'CHUA_RO' && canhBaoChuaRo) {
       canhBaoChuaRo.push(`${nhanCau(c)}: Cần xác nhận cách tính điểm (hướng dẫn: "${kq.doanLienQuan.replace(/\s+/g, ' ').slice(0, 140)}").`);
     }
@@ -697,7 +753,8 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
   }
 
   for (const cb of kiemTraChatLuongToanDe(de)) {
-    canhBao.push(`${cb.cauLienQuan.join(' ↔ ')}: ${cb.tomTat}`);
+    const chieu = cb.cauLienQuan.length > 1 ? cb.cauLienQuan.join(' → ') : cb.cau;
+    canhBao.push(`${chieu}: ${cb.tomTat}`);
   }
 
   return { hopLe: loi.length === 0, loi, canhBao };
