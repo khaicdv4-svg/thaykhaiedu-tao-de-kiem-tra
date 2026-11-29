@@ -563,17 +563,19 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
         setThongBao(`Chưa xuất được: ${j.error ?? 'lỗi không rõ.'}`);
       } else {
+        const laBanNhap = r.headers.get('X-Ban-Nhap') === '1';
         const url = URL.createObjectURL(await r.blob());
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${maTran ? 'MaTran-DacTa' : 'De'}-${maMon}-${ky}.docx`;
+        a.download = `${maTran ? 'MaTran-DacTa' : 'De'}-${maMon}-${ky}${!maTran && laBanNhap ? '-Ban-nhap' : ''}.docx`;
         a.click();
         URL.revokeObjectURL(url);
         const mau = decodeURIComponent(r.headers.get('X-Mau-De') ?? '');
         const ghiMau = mau.startsWith('da-dung:') ? ` Đầu bài theo mẫu đề của tổ (${mau.slice(8)}).`
           : mau.startsWith('loi:') ? ` Chưa dùng được mẫu đề của tổ (${mau.slice(4)}), đầu bài theo khung mặc định.`
           : mau === 'chua-co' ? ' Môn này chưa có mẫu đề của tổ, đầu bài theo khung mặc định.' : '';
-        setThongBao(maTran ? 'Đã xuất tệp ma trận và bản đặc tả.' : `Đã xuất tệp Word (đề và hướng dẫn chấm) đúng bản đang xem.${ghiMau}`);
+        const ghiBanNhap = !maTran && laBanNhap ? ' (Bản nháp: đề còn lỗi biểu điểm, cần sửa trước khi Gửi duyệt.)' : '';
+        setThongBao(maTran ? 'Đã xuất tệp ma trận và bản đặc tả.' : `Đã xuất tệp Word (đề và hướng dẫn chấm) đúng bản đang xem.${ghiBanNhap}${ghiMau}`);
       }
     } catch {
       setThongBao('Chưa xuất được: không kết nối được hệ thống.');

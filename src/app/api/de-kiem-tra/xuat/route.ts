@@ -62,17 +62,15 @@ export async function GET(req: NextRequest) {
         },
       });
     }
-    const xemThu = sp.get('xemThu') === '1';
-    if (sp.get('goi') !== 'matran' && !xemThu) {
+    const coLoiDiem = (() => {
+      if (sp.get('goi') === 'matran') return false;
       const loiDiem = kiemTraBieuDiemDe(de.duLieu);
       if (mon !== 'TIENG_VIET') {
         const tong = Math.round(de.duLieu.cau.reduce((s, c) => s + c.diem, 0) * 100) / 100;
         if (tong !== 10) loiDiem.push(`Tổng điểm toàn bài là ${String(tong).replace('.', ',')}, cần đúng 10 điểm.`);
       }
-      if (loiDiem.length) {
-        return NextResponse.json({ error: `Chưa xuất chính thức do lệch biểu điểm: ${loiDiem.join(' ')}`, loiBieuDiem: loiDiem }, { status: 422 });
-      }
-    }
+      return loiDiem.length > 0;
+    })();
     const danTrang = mon === 'TIENG_VIET' ? null : uocLuongDanTrangDe(de.duLieu);
     if (sp.get('goi') === 'hoso') {
       const dt = await layDacTaCuaDe(mon, ky, de.dacTaId);
@@ -80,18 +78,20 @@ export async function GET(req: NextRequest) {
       return new NextResponse(kq.tep as BodyInit, {
         headers: {
           'X-Mau-De': encodeURIComponent(kq.mau),
+          ...(coLoiDiem ? { 'X-Ban-Nhap': '1' } : {}),
           ...(danTrang ? { 'X-Dan-Trang': encodeURIComponent(JSON.stringify(danTrang)) } : {}),
           'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'Content-Disposition': `attachment; filename="HoSo-${mon}-${ky}.docx"`,
+          'Content-Disposition': `attachment; filename="HoSo-${mon}-${ky}${coLoiDiem ? '-Ban-nhap' : ''}.docx"`,
         },
       });
     }
     const tl = mon === 'TIENG_VIET' ? dungTaiLieuTiengViet(tt, de.duLieu) : dungTaiLieuDe(tt, de.duLieu);
     const kq = await theoMau(new Uint8Array(await Packer.toBuffer(tl)), mon, coMau);
-    const ten = `De-${mon}-${ky}.docx`;
+    const ten = `De-${mon}-${ky}${coLoiDiem ? '-Ban-nhap' : ''}.docx`;
     return new NextResponse(kq.tep as BodyInit, {
       headers: {
         'X-Mau-De': encodeURIComponent(kq.mau),
+        ...(coLoiDiem ? { 'X-Ban-Nhap': '1' } : {}),
         ...(danTrang ? { 'X-Dan-Trang': encodeURIComponent(JSON.stringify(danTrang)) } : {}),
         'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'Content-Disposition': `attachment; filename="${ten}"`,

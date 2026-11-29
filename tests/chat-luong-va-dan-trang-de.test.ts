@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Packer } from 'docx';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
 import { kiemDinhDe, kiemTraBieuDiemDe, phanTichDiemHuongDan, soDongTraLoi, taoDeTuDacTa, tongDiemHuongDanCham, type CauDe, type DeKiemTra } from '@/core/de/de';
-import { doiChieuNoiDungXuatWord, dungTaiLieuDe, GIOI_HAN_TRANG, uocLuongDanTrangDe } from '@/core/de/xuat-word';
+import { doiChieuNoiDungXuatWord, dungMaTranDacTa, dungTaiLieuDe, GIOI_HAN_TRANG, uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import { MAU_MA_TRAN_CHUNG } from '@/core/matrix/templates';
 import { cacNhomLuaChon, danhSachCau, taoMaTranRiengRong, type LuaChon } from '@/core/matrix/matrix-template';
 import { taoDacTa } from '@/core/dac-ta/dac-ta';
@@ -154,6 +154,24 @@ describe('Sửa lỗi biểu điểm và kiểm tra số học', () => {
     const loiLech = kiemTraBieuDiemDe(deLech);
     expect(loiLech).toHaveLength(1);
     expect(loiLech[0]).toContain('0,4 điểm (0,2 + 0,2)');
+
+    // 4. Không đọc nhầm "1 đáp án" / "2 đoạn" / "2 điều" thành "1 + 2 = 3 điểm" ở Câu 9
+    const kq9 = phanTichDiemHuongDan(
+      'Trình bày các bước gieo hạt.',
+      'Có 1 đáp án đúng hoàn chỉnh, 2 điều kiện cần nhớ (1 điểm)',
+      1,
+    );
+    expect(kq9?.trangThai).toBe('HOP_LE');
+    expect(kq9?.diemTinhDuoc).toBe(1);
+
+    // 5. Dãy mức tăng dần (0 -> 0,5 -> 1) cho Câu 7 / Câu 10 -> lấy mức tối đa 1 điểm
+    const kqTang = phanTichDiemHuongDan(
+      'Nêu biện pháp chăm sóc ánh sáng.',
+      'Trả lời sai: 0 điểm; đúng một phần: 0,5 điểm; đúng hoàn toàn: 1 điểm',
+      1,
+    );
+    expect(kqTang?.trangThai).toBe('HOP_LE');
+    expect(kqTang?.diemTinhDuoc).toBe(1);
   });
 
   it('đối chiếu nội dung XML xuất Word khớp cùng phiên bản đề và phát hiện mẫu sai 0,5đ', async () => {
@@ -229,6 +247,12 @@ describe('Rà soát chất lượng câu hỏi và đáp án trên toàn đề',
     const cap48 = cbGop.filter((x) => x.cau === 'Câu 8' && x.cauLienQuan[0] === 'Câu 4');
     expect(cap48).toHaveLength(1); // Đã gộp 2 ý vào 1 mục cho cặp Câu 4 -> Câu 8
     expect(cap48[0].trichDoanNguon).toContain('Bình tưới dùng để tưới nước quanh gốc cây');
+
+    // Không trích lời dành cho người chấm ("Học sinh chỉ nêu được...", "Ý sai... không có điểm") ở Câu 1 -> Câu 6
+    const deCham = taoDeCongNgheMau();
+    deCham.cau[5].huongDanCham = 'Làm sạch không khí, tạo không gian xanh mát (1 điểm)\nHọc sinh chỉ nêu được một lợi ích đúng thì được 0,5 điểm.\nÝ sai hoặc không nêu được thì không có điểm.';
+    const cb16 = kiemTraChatLuongToanDe(deCham).filter((x) => x.loai === 'LO_DAP_AN_CHEO' && x.cau === 'Câu 6');
+    expect(cb16.every((x) => !x.trichDoanDich?.includes('Học sinh chỉ nêu được') && !x.trichDoanDich?.includes('không có điểm'))).toBe(true);
   });
 
   it('không báo nhầm khi hai câu chỉ cùng chủ đề nhưng không lộ đáp án', () => {
@@ -283,5 +307,15 @@ describe('Rà soát chất lượng câu hỏi và đáp án trên toàn đề',
       const doc = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I - NH 2026 - 2027', tenMon: m.tenMon, thoiGianPhut: 35, lop: 4 }, m.de);
       writeFileSync(path.join(outDir, `De-${m.mon}-CUOI_HK1.docx`), await Packer.toBuffer(doc));
     }
+    const mtcCn = MAU_MA_TRAN_CHUNG.find((m) => m.ma_mon === 'CONG_NGHE')!;
+    const lcCn: LuaChon = {};
+    for (const nhom of cacNhomLuaChon(mtcCn)) lcCn[nhom.ma] = nhom.phuong_an[0].ma;
+    const mtrCn = taoMaTranRiengRong(mtcCn);
+    mtrCn.lua_chon_da_dung = lcCn;
+    mtrCn.cau_hoi = danhSachCau(mtcCn, lcCn).map((c) => ({ khoa: c.khoa, yccd: c.dong.yccd[0] }));
+    mtrCn.trang_thai = 'DA_XAC_NHAN';
+    const dtCn = taoDacTa(mtcCn, mtrCn, 1, { tuanKiemTra: 17 });
+    const docMt = dungMaTranDacTa({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I - NH 2026 - 2027', tenMon: 'CÔNG NGHỆ', thoiGianPhut: 35, lop: 4 }, dtCn);
+    writeFileSync(path.join(outDir, 'MaTran-DacTa-CONG_NGHE-CUOI_HK1.docx'), await Packer.toBuffer(docMt));
   });
 });

@@ -70,11 +70,11 @@ function tachYChamDich(c: CauDe): string[] {
   const tach = (s: string) =>
     s
       .split(/\n+|;\s*|(?<!\d)\.\s+|(?=\(\d+\)\s+)|(?=Bước\s+\d+[:.])/i)
-      .map((x) => x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)?/gi, '').trim())
+      .map((x) => x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)(?![\p{L}\d])\)?/giu, '').trim())
       .filter((x) =>
         x.length >= 8
-        && !/^(lưu ý|ghi chú|điểm tối đa|tổng|cách chấm|đáp án|chấp nhận cách nói|học sinh chỉ kể|nêu đúng\s+\w+\s+trong\s+các)/i.test(x)
-        && !/(không cho điểm|không tính điểm|0\s*điểm|bỏ trống)/i.test(x),
+        && !/^(lưu ý|ghi chú|điểm tối đa|tổng|cách chấm|đáp án|chấp nhận cách nói|học sinh\s+chỉ|ý\s+sai|trả\s+lời\s+sai|nếu\s+học\s+sinh|mỗi\s+ý\s+đúng|nêu\s+đúng\s+\w+\s+trong\s+các)/i.test(x)
+        && !/(không cho điểm|không có điểm|không được điểm|không tính điểm|bị trừ|0\s*điểm|bỏ trống)/i.test(x),
       );
 
   const hd = tach(c.huongDanCham);

@@ -575,6 +575,9 @@ export interface KetQuaPhanTichDiem {
 const DAU_HIEU_MUC_THAY_THE = /(hoặc|chỉ\s+nêu|mới\s+nêu|chưa\s+đầy\s+đủ|chưa\s+rõ|không\s+trả\s+lời|trả\s+lời\s+đầy\s+đủ|làm\s+đúng\s+cả|cả\s+\d+\s+ý|đúng\s+\d+\s+trong|mức\s+tối\s+đa|sai\s+hoàn\s+toàn)/i;
 const DAU_HIEU_THIEU_DIEM_GOC = /(một\s+nửa\s+số\s+điểm(\s+của\s+ý(\s+đó)?)?|1\/2\s+số\s+điểm|nửa\s+số\s+điểm)/i;
 
+const RE_SO_DIEM = /(?<!\p{L})(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?![\p{L}\d])/giu;
+const RE_SO_DIEM_KHONG_TOI_DA = /(?<!\p{L})(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?![\p{L}\d])(?!\s*tối\s*đa)/giu;
+
 /** Tách chuỗi theo dấu phẩy/chấm phẩy ở ngoài ngoặc đơn (tránh cắt nhầm số thập phân 0,4 hay ghi chú trong ngoặc). */
 function tachNgoaiNgoac(s: string): string[] {
   const kq: string[] = [];
@@ -587,10 +590,12 @@ function tachNgoaiNgoac(s: string): string[] {
     else if (ngoac === 0 && (ch === '\n' || ch === ';')) {
       kq.push(s.slice(batDau, i).trim());
       batDau = i + 1;
-    } else if (ngoac === 0 && ch === ',' && !/^\d/.test(s.slice(i + 1)) && /\d+(?:[.,]\d+)?\s*(?:điểm|đ)/i.test(s.slice(batDau, i))) {
+    } else if (ngoac === 0 && ch === ',' && !/^\d/.test(s.slice(i + 1)) && RE_SO_DIEM.test(s.slice(batDau, i))) {
+      RE_SO_DIEM.lastIndex = 0;
       kq.push(s.slice(batDau, i).trim());
       batDau = i + 1;
     }
+    RE_SO_DIEM.lastIndex = 0;
   }
   kq.push(s.slice(batDau).trim());
   return kq.filter(Boolean);
@@ -602,7 +607,7 @@ const DAU_HIEU_MUC_BO_PHAN = /\b(nếu\s+chỉ|chỉ\s+nêu|chỉ\s+viết|một
 function tachCacMucDiem(chinh: string): { doan: string; diem: number }[] {
   const ketQua: { doan: string; diem: number }[] = [];
   for (const c of tachNgoaiNgoac(chinh)) {
-    const ms = [...c.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?!\s*tối\s*đa)/gi)]
+    const ms = [...c.matchAll(RE_SO_DIEM_KHONG_TOI_DA)]
       .map((m) => Number(m[1].replace(',', '.')))
       .filter((n) => Number.isFinite(n) && n >= 0);
     if (!ms.length) continue;
@@ -636,10 +641,12 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
     .split(/\n+|;\s*|(?<!\d)\.\s+/)
     .map((x) => x.trim())
     .filter((x) => x.length >= 4 && !/^(cách chấm|đáp án|chấp nhận cách nói|lưu ý|ghi chú)[:\s]/i.test(x) && !/(không cho điểm|không tính điểm|chấp nhận)/i.test(x));
-  const yThieuDiem = cacCauY.filter(
-    (x) => !/(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.test(x)
-      && (/:\s*\.?$/.test(x) || DAU_HIEU_THIEU_DIEM_GOC.test(x) || (muc.length > 0 && /^(?:ý\s*\d+|bước\s*\d+|\(\d+\))\s*:/i.test(x))),
-  );
+  const yThieuDiem = cacCauY.filter((x) => {
+    RE_SO_DIEM.lastIndex = 0;
+    const coDiem = RE_SO_DIEM.test(x);
+    RE_SO_DIEM.lastIndex = 0;
+    return !coDiem && (/:\s*\.?$/.test(x) || DAU_HIEU_THIEU_DIEM_GOC.test(x) || (muc.length > 0 && /^(?:ý\s*\d+|bước\s*\d+|\(\d+\))\s*:/i.test(x)));
+  });
   const coGhiMotNua = DAU_HIEU_THIEU_DIEM_GOC.test(chinh);
   if (yThieuDiem.length > 0 && (coGhiMotNua || yThieuDiem.some((x) => /:\s*\.?$/.test(x) || /^(?:ý\s*\d+|bước\s*\d+|\(\d+\))\s*:/i.test(x)))) {
     return {
@@ -703,10 +710,11 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
   const phepCong = mucDuong.map((x) => fmt(x.diem)).join(' + ');
 
   const giamDanChat = muc.every((x, i) => i === 0 || x.diem < muc[i - 1].diem);
+  const tangDanChat = muc.every((x, i) => i === 0 || x.diem > muc[i - 1].diem);
   const coTuKhoaThayThe = muc.some((x) => DAU_HIEU_MUC_THAY_THE.test(x.doan)) || muc.some((x) => x.diem === 0);
-  const coSoLuongGiam = muc.some((x) => /\b(\d+|ba|hai|một)\s+(dụng cụ|ý|bước|biện pháp|lợi ích)\b/i.test(x.doan)) && giamDanChat;
+  const coSoLuongGiam = muc.some((x) => /\b(\d+|ba|hai|một)\s+(dụng cụ|ý|bước|biện pháp|lợi ích)\b/i.test(x.doan)) && (giamDanChat || tangDanChat);
 
-  if (giamDanChat && (coTuKhoaThayThe || coSoLuongGiam || caoNhat === lamTron(diemCau))) {
+  if ((giamDanChat || tangDanChat) && (coTuKhoaThayThe || coSoLuongGiam || caoNhat === lamTron(diemCau))) {
     return {
       trangThai: caoNhat === lamTron(diemCau) ? 'HOP_LE' : 'MAU_THUAN',
       diemTinhDuoc: caoNhat,
