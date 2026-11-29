@@ -982,13 +982,24 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-2">
                   <div className="font-semibold">Cảnh báo chất lượng toàn đề ({chatLuong.length})</div>
                   {chatLuong.map((cb, idx) => (
-                    <div key={`${cb.khoa}-${idx}`} className="rounded-lg border border-amber-200 bg-white p-3 flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1 flex-1 min-w-60">
-                        <div className="font-medium text-slate-900">{cb.cauLienQuan.join(' ↔ ')}: {cb.giaiThich}</div>
-                        <div className="text-slate-700">Đề xuất sửa: {cb.deXuatSua}</div>
-                        {cb.doiMucDoHoacYccd && <div className="text-xs text-amber-800">Lưu ý YCCĐ / mức độ: {cb.doiMucDoHoacYccd}</div>}
+                    <div key={`${cb.khoa}-${idx}`} className="rounded-lg border border-amber-200 bg-white p-3 space-y-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex-1 min-w-60">
+                          <span className="font-medium text-slate-900">{cb.cauLienQuan.join(' ↔ ')}:</span>{' '}
+                          <span className="text-slate-800">{cb.tomTat}</span>
+                        </div>
+                        <button type="button" className={nutPhu} onClick={() => moCau(cb.khoa)}>Sửa câu này</button>
                       </div>
-                      <button type="button" className={nutPhu} onClick={() => moCau(cb.khoa)}>Sửa câu này</button>
+                      <details className="text-xs text-slate-700">
+                        <summary className="cursor-pointer font-medium text-amber-900 select-none">Xem chi tiết</summary>
+                        <div className="mt-2 space-y-1 pl-2 border-l-2 border-amber-200">
+                          {cb.trichDoanNguon && <div><b>Trích câu nguồn (HS thấy):</b> {cb.trichDoanNguon}</div>}
+                          {cb.trichDoanDich && <div><b>Yêu cầu / ý chấm câu đích:</b> {cb.trichDoanDich}</div>}
+                          <div><b>Giải thích:</b> {cb.giaiThich}</div>
+                          <div><b>Đề xuất sửa:</b> {cb.deXuatSua}</div>
+                          {cb.doiMucDoHoacYccd && <div className="text-amber-800"><b>Lưu ý YCCĐ / mức độ:</b> {cb.doiMucDoHoacYccd}</div>}
+                        </div>
+                      </details>
                     </div>
                   ))}
                 </div>

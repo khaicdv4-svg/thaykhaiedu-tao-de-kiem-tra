@@ -893,6 +893,36 @@ export function dungTaiLieuDe(t: ThongTinDe, deGoc: DeKiemTra): Document {
   return new Document({ ...TAI_LIEU, title: `${t.tieuDeKy} - ${t.tenMon}`, sections: cacPhanDe(t, deGoc) });
 }
 
+/**
+ * Đối chiếu nội dung XML thực tế của tệp Word vừa dựng với cùng phiên bản đề `de`:
+ * kiểm tra tổng điểm từng phần và lời hướng dẫn chấm trắc nghiệm in ra.
+ */
+export function doiChieuNoiDungXuatWord(de: Pick<DeKiemTra, 'cau'>, xml: string): string[] {
+  const loi: string[] = [];
+  const chu = xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const cauTN = de.cau.filter((c) => c.hinhThuc === 'TN');
+  const cauTL = de.cau.filter((c) => c.hinhThuc === 'TL');
+  const diemTN = Math.round(cauTN.reduce((s, c) => s + c.diem, 0) * 100) / 100;
+  const diemTL = Math.round(cauTL.reduce((s, c) => s + c.diem, 0) * 100) / 100;
+
+  if (cauTN.length) {
+    const tieuDeTN = `PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`;
+    if (!chu.includes(tieuDeTN)) loi.push(`Bản Word thiếu hoặc sai tổng điểm phần trắc nghiệm: cần "${tieuDeTN}".`);
+    const muc = [...new Set(cauTN.map((c) => Math.round(c.diem * 100) / 100))];
+    if (muc.length === 1) {
+      const dongDung = `Mỗi câu khoanh đúng được ${fmtDiem(muc[0])} điểm`;
+      if (!chu.includes(dongDung)) loi.push(`Bản Word sai lời hướng dẫn điểm trắc nghiệm: cần "${dongDung}".`);
+    } else if (/Mỗi câu khoanh đúng được/i.test(chu)) {
+      loi.push('Bản Word ghi "Mỗi câu khoanh đúng được..." dù các câu trắc nghiệm có điểm khác nhau.');
+    }
+  }
+  if (cauTL.length) {
+    const tieuDeTL = `PHẦN II. TỰ LUẬN (${fmtDiem(diemTL)} điểm)`;
+    if (!chu.includes(tieuDeTL)) loi.push(`Bản Word thiếu hoặc sai tổng điểm phần tự luận: cần "${tieuDeTL}".`);
+  }
+  return loi;
+}
+
 // ---------------------------------------------------------------------------
 // Bộ đề Tiếng Việt: một tệp gồm Đọc hiểu (tờ câu hỏi, tờ bài đọc) → Viết → Đọc thành tiếng (phiếu giáo viên,
 // tờ bốn bài đọc) → Hướng dẫn chấm chung. Mỗi phần có đầu bài riêng và bắt đầu trang mới.

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Packer } from 'docx';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
-import { kiemDinhDe, kiemTraBieuDiemDe, soDongTraLoi, taoDeTuDacTa, tongDiemHuongDanCham, type CauDe, type DeKiemTra } from '@/core/de/de';
-import { dungTaiLieuDe, GIOI_HAN_TRANG, uocLuongDanTrangDe } from '@/core/de/xuat-word';
+import { kiemDinhDe, kiemTraBieuDiemDe, phanTichDiemHuongDan, soDongTraLoi, taoDeTuDacTa, tongDiemHuongDanCham, type CauDe, type DeKiemTra } from '@/core/de/de';
+import { doiChieuNoiDungXuatWord, dungTaiLieuDe, GIOI_HAN_TRANG, uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import { MAU_MA_TRAN_CHUNG } from '@/core/matrix/templates';
 import { cacNhomLuaChon, danhSachCau, taoMaTranRiengRong, type LuaChon } from '@/core/matrix/matrix-template';
 import { taoDacTa } from '@/core/dac-ta/dac-ta';
@@ -93,27 +93,71 @@ describe('Sửa lỗi biểu điểm và kiểm tra số học', () => {
   });
 
   it('tính đúng quy tắc nêu 2 trong 3 ý và phát hiện lệch biểu điểm', () => {
-    expect(tongDiemHuongDanCham('Nêu hai trong ba ý sau:', 'Ý 1 (0,5 điểm)\nÝ 2 (0,5 điểm)\nÝ 3 (0,5 điểm)')).toBe(1);
+    expect(tongDiemHuongDanCham('Nêu hai trong ba ý sau:', 'Ý 1 (0,5 điểm)\nÝ 2 (0,5 điểm)\nÝ 3 (0,5 điểm)', 1)).toBe(1);
     const de = taoDeCongNgheMau();
-    de.cau[5].huongDanCham = 'Ý 1 (0,5 điểm)\nÝ 2 (0,5 điểm)\nÝ 3 (0,5 điểm)';
+    de.cau[5].huongDanCham = 'Ý 1 (0,5 điểm)\nÝ 2 (0,25 điểm)';
     const loi = kiemTraBieuDiemDe(de);
     expect(loi.length).toBe(1);
     expect(loi[0]).toContain('Câu 6');
-    expect(loi[0]).toContain('1,5 điểm');
+    expect(loi[0]).toContain('0,75 điểm');
     expect(loi[0]).toContain('1 điểm');
+  });
+
+  it('tính mức cao nhất cho các mức thay thế nhau (1; 0,5; 0,25 và 1; 0,5; 0) và không báo đỏ khi chưa rõ', () => {
+    const kq8 = phanTichDiemHuongDan(
+      'Kể tên ba dụng cụ trồng hoa.',
+      'Kể đúng 3 dụng cụ (1 điểm)\nKể đúng 2 dụng cụ (0,5 điểm)\nKể đúng 1 dụng cụ (0,25 điểm)',
+      1,
+    );
+    expect(kq8?.trangThai).toBe('HOP_LE');
+    expect(kq8?.diemTinhDuoc).toBe(1);
+
+    const kq10 = phanTichDiemHuongDan(
+      'Nêu một biện pháp chăm sóc.',
+      'Nêu đúng và phù hợp (1 điểm)\nNêu đúng nhưng chưa rõ (0,5 điểm)\nKhông trả lời (0 điểm)',
+      1,
+    );
+    expect(kq10?.trangThai).toBe('HOP_LE');
+    expect(kq10?.diemTinhDuoc).toBe(1);
+
+    const canhBao: string[] = [];
+    const de = taoDeCongNgheMau();
+    de.cau[7].huongDanCham = 'Mục A (0,5 điểm)\nMục B (0,5 điểm)\nMục C (0,5 điểm)';
+    const loi = kiemTraBieuDiemDe(de, canhBao);
+    expect(loi).toEqual([]);
+    expect(canhBao.some((x) => x.includes('Câu 8') && x.includes('Cần xác nhận cách tính điểm'))).toBe(true);
+  });
+
+  it('đối chiếu nội dung XML xuất Word khớp cùng phiên bản đề và phát hiện mẫu sai 0,5đ', async () => {
+    const de = taoDeCongNgheMau();
+    const doc = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I', tenMon: 'CÔNG NGHỆ', thoiGianPhut: 35, lop: 4 }, de);
+    const buf = new Uint8Array(await Packer.toBuffer(doc));
+    const xml = new TextDecoder().decode((await docTepTrongZip(buf.buffer, 'word/document.xml')) ?? new Uint8Array());
+    expect(doiChieuNoiDungXuatWord(de, xml)).toEqual([]);
+    const loiGia = doiChieuNoiDungXuatWord(de, xml.replace('Mỗi câu khoanh đúng được 1 điểm', 'Mỗi câu khoanh đúng được 0,5 điểm'));
+    expect(loiGia.length).toBeGreaterThan(0);
+
+    // Giáo viên sửa điểm câu 1 -> 0,5 và câu 2 -> 1,5 rồi xuất lại
+    de.cau[0].diem = 0.5;
+    de.cau[1].diem = 1.5;
+    const doc2 = dungTaiLieuDe({ tenTruong: 'TRƯỜNG TH TRẦN VĂN ƠN', tieuDeKy: 'KIỂM TRA CUỐI HỌC KÌ I', tenMon: 'CÔNG NGHỆ', thoiGianPhut: 35, lop: 4 }, de);
+    const buf2 = new Uint8Array(await Packer.toBuffer(doc2));
+    const xml2 = new TextDecoder().decode((await docTepTrongZip(buf2.buffer, 'word/document.xml')) ?? new Uint8Array());
+    expect(doiChieuNoiDungXuatWord(de, xml2)).toEqual([]);
   });
 });
 
 describe('Rà soát chất lượng câu hỏi và đáp án trên toàn đề', () => {
-  it('phát hiện đủ 5 tình huống lỗi chuyên môn trong đề Công nghệ mẫu', () => {
+  it('phát hiện đủ các lỗi chuyên môn, không cảnh báo câu 9 chỉ vì trùng từ "chậu"', () => {
     const cb = kiemTraChatLuongToanDe(taoDeCongNgheMau());
     const loai = new Set(cb.map((x) => x.loai));
     expect(loai.has('LO_TRONG_CAU_DAN')).toBe(true);
     expect(loai.has('MAU_THUAN_GIA_THIET')).toBe(true);
     expect(loai.has('BIEN_PHAP_KHONG_PHU_HOP')).toBe(true);
     expect(loai.has('LO_DAP_AN_CHEO')).toBe(true);
-    expect(cb.some((x) => x.cauLienQuan.includes('Câu 1') && x.cauLienQuan.includes('Câu 6'))).toBe(true);
+    expect(cb.some((x) => x.cauLienQuan.includes('Câu 1') && x.cauLienQuan.includes('Câu 6') && !!x.trichDoanNguon && !!x.trichDoanDich)).toBe(true);
     expect(cb.some((x) => x.cauLienQuan.includes('Câu 3') && x.cauLienQuan.includes('Câu 8'))).toBe(true);
+    expect(cb.filter((x) => x.loai === 'LO_DAP_AN_CHEO' && x.cau === 'Câu 9')).toEqual([]);
   });
 
   it('không báo nhầm khi hai câu chỉ cùng chủ đề nhưng không lộ đáp án', () => {

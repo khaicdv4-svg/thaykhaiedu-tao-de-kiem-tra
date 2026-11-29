@@ -1,9 +1,11 @@
 /**
  * ThayKhaiEdu - Rà soát chất lượng câu hỏi và đáp án trên toàn đề (hàm thuần, không gọi AI).
  *
- * Phân biệt việc nhiều câu cùng chủ đề với việc câu này tiết lộ trực tiếp đáp án câu khác,
- * lộ đáp án ngay trong câu dẫn, mâu thuẫn giả thiết đề bài, hoặc đáp án phản khoa học.
- * Tái sử dụng trong bước kiểm định hiện có để không tăng chi phí AI.
+ * Nguyên tắc:
+ * - Chỉ cảnh báo lộ đáp án khi chỉ ra được phần học sinh nhìn thấy ở câu nguồn có thể dùng để lấy điểm ở câu đích.
+ * - Hiển thị hai trích đoạn nguyên văn (phần học sinh nhìn thấy & yêu cầu/ý chấm ở câu đích) và nêu rõ ý nào bị lộ.
+ * - Không dùng danh sách từ cấm cố định; không cảnh báo chỉ vì trùng từ chủ đề chung (ví dụ "chậu", "cây").
+ * - Gộp các phát hiện cùng một ý chấm để tránh lặp cảnh báo.
  */
 
 import { nhanCau, type CauDe, type DeKiemTra } from '@/core/de/de';
@@ -19,35 +21,53 @@ export interface CanhBaoChatLuong {
   cau: string;
   cauLienQuan: string[];
   loai: LoaiVanDeChatLuong;
+  /** Tóm tắt ngắn gọn để hiển thị 1 dòng trên giao diện: câu liên quan, bằng chứng, việc cần xem. */
+  tomTat: string;
+  /** Trích đoạn nguyên văn phần học sinh nhìn thấy ở câu nguồn. */
+  trichDoanNguon?: string;
+  /** Trích đoạn nguyên văn yêu cầu / ý chấm ở câu đích. */
+  trichDoanDich?: string;
+  /** Diễn giải chi tiết (hiển thị trong mục "Xem chi tiết"). */
   giaiThich: string;
   deXuatSua: string;
   doiMucDoHoacYccd?: string;
 }
 
-const chuanHoa = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+const chuanHoa = (s: string) =>
+  s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
-const TU_DUNG = new Set([
+// Chỉ lọc hư từ ngữ pháp tiếng Việt; KHÔNG dùng danh sách từ cấm chủ đề cố định.
+const HU_TU = new Set([
   'của', 'và', 'các', 'những', 'một', 'hai', 'ba', 'bốn', 'trong', 'ngoài', 'cho', 'với', 'được', 'làm', 'khi',
   'nào', 'gì', 'sao', 'như', 'thế', 'này', 'đó', 'sau', 'trước', 'để', 'về', 'từ', 'theo', 'hoặc', 'hay', 'nếu',
   'thì', 'mà', 'là', 'có', 'không', 'đúng', 'sai', 'em', 'hãy', 'nêu', 'kể', 'tên', 'trình', 'bày', 'giải', 'thích',
-  'câu', 'ý', 'điểm', 'biện', 'pháp', 'cách', 'việc', 'cây', 'cảnh', 'hoa', 'chậu', 'trồng', 'chăm', 'sóc', 'bạn',
-  'học', 'sinh', 'phù', 'hợp', 'trên', 'dưới', 'cùng', 'nhiều', 'ít', 'lớn', 'nhỏ', 'đủ', 'mỗi', 'rồi', 'nên',
+  'câu', 'ý', 'điểm', 'biện', 'pháp', 'cách', 'việc', 'của', 'bạn', 'học', 'sinh', 'phù', 'hợp', 'trên', 'dưới',
+  'cùng', 'nhiều', 'ít', 'lớn', 'nhỏ', 'đủ', 'mỗi', 'rồi', 'nên', 'vào', 'ra', 'ở', 'tại', 'đến', 'bằng', 'gồm',
 ]);
 
-function tachCumTuCoNghia(text: string): string[] {
-  const tu = chuanHoa(text).split(' ').filter((w) => w.length >= 2 && !TU_DUNG.has(w));
-  const cum: string[] = [];
-  for (let i = 0; i < tu.length - 1; i++) {
-    cum.push(`${tu[i]} ${tu[i + 1]}`);
-  }
-  return cum;
+function tuNoiDung(s: string): string[] {
+  return chuanHoa(s).split(' ').filter((w) => w.length >= 2 && !HU_TU.has(w));
 }
 
-function tachDanhSachMuc(text: string): string[] {
-  return text
-    .split(/[\n,;•\-–]+/)
-    .map((x) => chuanHoa(x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)?/gi, '')))
-    .filter((x) => x.length >= 4);
+function tachCumHaiTu(s: string): string[] {
+  const tu = tuNoiDung(s);
+  const kq: string[] = [];
+  for (let i = 0; i < tu.length - 1; i++) kq.push(`${tu[i]} ${tu[i + 1]}`);
+  return kq;
+}
+
+/** Tách các câu/ý chấm riêng lẻ từ đáp án & hướng dẫn chấm của câu đích. */
+function tachYChamDich(c: CauDe): string[] {
+  const raw = `${c.dapAn}\n${c.huongDanCham}`
+    .split(/[\n;]+/)
+    .map((x) => x.replace(/\(?\d+(?:[.,]\d+)?\s*(?:điểm|đ)\)?/gi, '').trim())
+    .filter((x) => x.length >= 8 && !/^(lưu ý|ghi chú|điểm tối đa|tổng)\b/i.test(x));
+  return [...new Set(raw)];
+}
+
+/** Tách các đoạn nguyên văn mà học sinh nhìn thấy ở câu nguồn (câu dẫn + từng phương án). */
+function cacDoanHocSinhThay(c: CauDe): string[] {
+  return [c.deBai.trim(), ...c.luaChon.map((x) => x.trim())].filter((x) => x.length >= 6);
 }
 
 /** 1. Lộ đáp án ngay trong câu dẫn (ví dụ hỏi chất liệu của "chậu nhựa" và "chậu xi măng"). */
@@ -56,15 +76,11 @@ function kiemTraLoTrongCauDan(c: CauDe): CanhBaoChatLuong | null {
   const da = chuanHoa(`${c.dapAn} ${c.huongDanCham}`);
   if (!de || !da) return null;
 
-  // Hỏi chất liệu / làm bằng gì mà câu dẫn nêu sẵn "chậu nhựa", "chậu xi măng", "bằng gỗ", "bằng sứ"...
   const hoiChatLieu = /chất liệu|làm bằng|làm từ|vật liệu/.test(de);
   const mauChatLieu = /(chậu\s+(?:nhựa|xi măng|sứ|đất nung|gốm|gỗ)|bằng\s+(?:nhựa|xi măng|sứ|đất nung|gốm|gỗ|sắt|thủy tinh))/g;
   const khopDe = [...de.matchAll(mauChatLieu)].map((m) => m[1]);
   if (hoiChatLieu && khopDe.length > 0) {
-    const trungDa = khopDe.filter((k) => {
-      const chat = k.replace(/^(chậu|bằng)\s+/, '');
-      return da.includes(chat);
-    });
+    const trungDa = khopDe.filter((k) => da.includes(k.replace(/^(chậu|bằng)\s+/, '')));
     if (trungDa.length > 0) {
       const ten = nhanCau(c);
       return {
@@ -72,16 +88,19 @@ function kiemTraLoTrongCauDan(c: CauDe): CanhBaoChatLuong | null {
         cau: ten,
         cauLienQuan: [ten],
         loai: 'LO_TRONG_CAU_DAN',
-        giaiThich: `${ten} hỏi về chất liệu nhưng câu dẫn đã nêu sẵn "${trungDa.join('", "')}", học sinh có thể chép thẳng từ đề bài.`,
-        deXuatSua: 'Đổi cách gọi trong câu dẫn (ví dụ: "loại chậu thứ nhất", "chậu A và chậu B" hoặc mô tả đặc điểm/hình ảnh) để không lộ tên chất liệu.',
-        doiMucDoHoacYccd: 'Sửa câu dẫn cần giữ nguyên YCCĐ nhận biết/so sánh đặc điểm chậu trồng.',
+        tomTat: `Câu dẫn nêu sẵn "${trungDa.join('", "')}" đúng với đáp án cần hỏi — cần ẩn tên chất liệu và kèm dữ kiện nhận biết.`,
+        trichDoanNguon: c.deBai.trim(),
+        trichDoanDich: c.dapAn.trim(),
+        giaiThich: `${ten} hỏi về chất liệu nhưng câu dẫn đã nêu sẵn "${trungDa.join('", "')}", học sinh có thể chép thẳng từ đề bài để lấy điểm.`,
+        deXuatSua: 'Đổi tên gọi trong câu dẫn (ví dụ: "chậu A và chậu B") đồng thời bổ sung hình ảnh hoặc dữ kiện mô tả đặc điểm nhận biết để học sinh có căn cứ xác định chất liệu.',
+        doiMucDoHoacYccd: 'Khi đổi sang "chậu A, chậu B", cần giữ đúng YCCĐ nhận biết/so sánh đặc điểm chậu và bổ sung hình hoặc dữ kiện nhận biết.',
       };
     }
   }
   return null;
 }
 
-/** 2. Mâu thuẫn giả thiết đề bài với đáp án/hướng dẫn chấm (đề đã nói chuẩn bị đủ mà vẫn cho điểm bước chuẩn bị). */
+/** 2. Mâu thuẫn giả thiết đề bài với đáp án/hướng dẫn chấm. */
 function kiemTraMauThuanGiaThiet(c: CauDe): CanhBaoChatLuong | null {
   const de = chuanHoa(c.deBai);
   const hd = chuanHoa(`${c.dapAn}\n${c.huongDanCham}`);
@@ -98,14 +117,17 @@ function kiemTraMauThuanGiaThiet(c: CauDe): CanhBaoChatLuong | null {
       cau: ten,
       cauLienQuan: [ten],
       loai: 'MAU_THUAN_GIA_THIET',
-      giaiThich: `${ten}: đề bài cho biết đã chuẩn bị đủ vật liệu, dụng cụ nhưng đáp án/hướng dẫn chấm vẫn dành điểm cho bước chuẩn bị.`,
-      deXuatSua: 'Bỏ phần cho điểm bước chuẩn bị vật liệu, dụng cụ và phân bổ điểm đó sang các bước thực hành/trồng cây chính.',
+      tomTat: 'Đề cho biết đã chuẩn bị đủ vật liệu, dụng cụ nhưng hướng dẫn chấm vẫn cho điểm bước chuẩn bị.',
+      trichDoanNguon: c.deBai.trim(),
+      trichDoanDich: c.huongDanCham.trim(),
+      giaiThich: `${ten}: đề bài nêu đã chuẩn bị đủ vật liệu, dụng cụ nhưng đáp án/hướng dẫn chấm vẫn dành điểm cho bước chuẩn bị.`,
+      deXuatSua: 'Bỏ phần cho điểm bước chuẩn bị vật liệu, dụng cụ và chuyển điểm đó sang các bước thực hành chính.',
     };
   }
   return null;
 }
 
-/** 3. Đáp án / hướng dẫn chấm chứa biện pháp phản khoa học hoặc trái yêu cầu phù hợp. */
+/** 3. Đáp án / hướng dẫn chấm chứa biện pháp không phù hợp. */
 const BIEN_PHAP_CAM: { re: RegExp; lyDo: string }[] = [
   { re: /(đưa|mang|đặt|để)\s+cây\s+(ra|ngoài)\s+nắng\s+gắt(\s+giữa\s+trưa)?/, lyDo: 'đưa cây ra nắng gắt giữa trưa dễ làm héo, cháy lá cây' },
   { re: /tưới\s+(quá\s+nhiều|ngập\s+úng|liên\s+tục\s+cả\s+ngày)/, lyDo: 'tưới quá nhiều gây úng rễ, chết cây' },
@@ -123,58 +145,102 @@ function kiemTraBienPhapKhongPhuHop(c: CauDe): CanhBaoChatLuong | null {
         cau: ten,
         cauLienQuan: [ten],
         loai: 'BIEN_PHAP_KHONG_PHU_HOP',
-        giaiThich: `${ten}: hướng dẫn chấm/đáp án chấp nhận biện pháp không phù hợp (${bp.lyDo}).`,
-        deXuatSua: 'Loại bỏ biện pháp sai khỏi đáp án/hướng dẫn chấm và thay bằng cách chăm sóc đúng kĩ thuật (đặt nơi râm mát/ánh sáng dịu, tưới đủ ẩm vào sáng sớm hoặc chiều mát).',
+        tomTat: `Hướng dẫn chấm chấp nhận biện pháp không phù hợp (${bp.lyDo}).`,
+        trichDoanNguon: c.deBai.trim(),
+        trichDoanDich: c.huongDanCham.trim() || c.dapAn.trim(),
+        giaiThich: `${ten}: hướng dẫn chấm/đáp án chấp nhận biện pháp sai kĩ thuật (${bp.lyDo}).`,
+        deXuatSua: 'Loại bỏ biện pháp sai khỏi đáp án/hướng dẫn chấm; chỉ giữ cách chăm sóc phù hợp (đặt nơi râm mát/ánh sáng dịu, tưới đủ ẩm vào sáng sớm hoặc chiều mát).',
       };
     }
   }
   return null;
 }
 
-/** 4. Phát hiện câu này tiết lộ trực tiếp đáp án của câu khác (phân biệt cùng chủ đề với lộ đáp án). */
+/**
+ * 4. Phát hiện câu này tiết lộ trực tiếp đáp án của câu khác (gộp theo từng ý chấm ở câu đích).
+ * Chỉ cảnh báo khi phần học sinh nhìn thấy ở câu nguồn chứa đủ cụm từ khóa đặc trưng của ý chấm
+ * (tối thiểu 2 cụm 2-từ không trùng nhau hoặc chứa mệnh đề ý chấm >= 14 ký tự, hoặc chứa >= 2 thành phần liệt kê trong ý chấm).
+ */
 function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
-  const kq: CanhBaoChatLuong[] = [];
-  const daBao = new Set<string>();
+  // Gom theo (khoa câu đích + ý chấm)
+  const nhomTheoY = new Map<string, {
+    dich: CauDe;
+    yCham: string;
+    nguon: { ten: string; trichDoan: string; bangChung: string }[];
+  }>();
 
-  for (const tl of cau) {
-    if (tl.hinhThuc !== 'TL') continue;
-    const mucDapAn = tachDanhSachMuc(`${tl.dapAn}\n${tl.huongDanCham}`);
-    const cumDapAn = new Set(tachCumTuCoNghia(`${tl.dapAn} ${tl.huongDanCham}`));
-    if (!mucDapAn.length && cumDapAn.size === 0) continue;
+  for (const dich of cau) {
+    if (dich.hinhThuc !== 'TL') continue;
+    const cacY = tachYChamDich(dich);
+    if (!cacY.length) continue;
 
-    for (const nguon of cau) {
-      if (nguon.khoa === tl.khoa) continue;
-      // Chỉ xét câu đứng trước hoặc câu trắc nghiệm tiết lộ cho câu tự luận
-      const chuNguon = chuanHoa(`${nguon.deBai} ${nguon.luaChon.join(' ')}`);
-      if (!chuNguon) continue;
+    for (const yCham of cacY) {
+      const yChuan = chuanHoa(yCham);
+      const cumY = [...new Set(tachCumHaiTu(yCham))];
+      // Bỏ qua các ý chấm quá ngắn hoặc chỉ là khung điểm chung ("nêu được ý 1")
+      if (cumY.length < 2 && yChuan.length < 16) continue;
 
-      const cumNguon = new Set(tachCumTuCoNghia(chuNguon));
-      const cumTrung = [...cumDapAn].filter((x) => cumNguon.has(x));
+      for (const nguon of cau) {
+        if (nguon.khoa === dich.khoa) continue;
+        const doanThay = cacDoanHocSinhThay(nguon);
+        let khopTot: { doan: string; bangChung: string } | null = null;
 
-      // Đếm số mục trong đáp án TL xuất hiện nguyên vẹn trong câu nguồn
-      const mucTrung = mucDapAn.filter((m) => chuNguon.includes(m));
+        for (const doan of doanThay) {
+          const doanChuan = chuanHoa(doan);
+          const cumDoan = new Set(tachCumHaiTu(doan));
+          const cumTrung = cumY.filter((x) => cumDoan.has(x));
 
-      // Hoặc câu TN liệt kê nhiều cụm từ trùng với đáp án TL (>= 2 cụm 2 từ có nghĩa, hoặc >= 1 mục đáp án đầy đủ >= 10 ký tự)
-      const loRo = mucTrung.some((m) => m.length >= 10) || cumTrung.length >= 2;
-      if (!loRo) continue;
+          // Kiểm tra liệt kê nhiều thành phần trong ý chấm (vd: "xẻng nhỏ, bình tưới, găng tay")
+          const thanhPhan = yCham
+            .split(/[,;]+/)
+            .map((p) => chuanHoa(p))
+            .filter((p) => p.length >= 6 && tuNoiDung(p).length >= 2);
+          const tpTrung = thanhPhan.filter((p) => doanChuan.includes(p));
 
-      const khoaCap = `${nguon.khoa}->${tl.khoa}`;
-      if (daBao.has(khoaCap)) continue;
-      daBao.add(khoaCap);
+          const loTrucTiep =
+            (yChuan.length >= 16 && doanChuan.includes(yChuan)) ||
+            tpTrung.length >= 2 ||
+            (cumTrung.length >= 2 && new Set(cumTrung.flatMap((x) => x.split(' '))).size >= 3);
 
-      const tenNguon = nhanCau(nguon);
-      const tenTl = nhanCau(tl);
-      const mauLo = (mucTrung[0] ?? cumTrung.slice(0, 2).join(', ')).trim();
-      kq.push({
-        khoa: tl.khoa,
-        cau: tenTl,
-        cauLienQuan: [tenNguon, tenTl],
-        loai: 'LO_DAP_AN_CHEO',
-        giaiThich: `${tenNguon} có nội dung trùng trực tiếp với đáp án của ${tenTl} ("${mauLo}"), có thể làm lộ đáp án cho học sinh.`,
-        deXuatSua: `Điều chỉnh ${tenNguon} (đổi ví dụ/ngữ liệu) hoặc đổi nội dung hỏi của ${tenTl} để hai câu không gợi ý đáp án cho nhau.`,
-        doiMucDoHoacYccd: `Khi đổi nội dung ${tenNguon} hoặc ${tenTl}, cần kiểm tra lại để giữ đúng YCCĐ và mức độ trong ma trận.`,
-      });
+          if (loTrucTiep) {
+            khopTot = {
+              doan,
+              bangChung: tpTrung.length >= 2 ? tpTrung.join(', ') : cumTrung.slice(0, 3).join('; '),
+            };
+            break;
+          }
+        }
+
+        if (!khopTot) continue;
+        const key = `${dich.khoa}::${yCham}`;
+        const existing = nhomTheoY.get(key);
+        const item = { ten: nhanCau(nguon), trichDoan: khopTot.doan, bangChung: khopTot.bangChung };
+        if (existing) {
+          if (!existing.nguon.some((n) => n.ten === item.ten)) existing.nguon.push(item);
+        } else {
+          nhomTheoY.set(key, { dich, yCham, nguon: [item] });
+        }
+      }
     }
+  }
+
+  const kq: CanhBaoChatLuong[] = [];
+  for (const g of nhomTheoY.values()) {
+    const tenDich = nhanCau(g.dich);
+    const dsNguon = g.nguon.map((n) => n.ten);
+    const trichNguon = g.nguon.map((n) => `${n.ten}: "${n.trichDoan}"`).join(' | ');
+    kq.push({
+      khoa: g.dich.khoa,
+      cau: tenDich,
+      cauLienQuan: [...dsNguon, tenDich],
+      loai: 'LO_DAP_AN_CHEO',
+      tomTat: `Học sinh có thể dựa vào ${dsNguon.join(', ')} để lấy điểm ý "${g.yCham}" của ${tenDich}.`,
+      trichDoanNguon: trichNguon,
+      trichDoanDich: `Yêu cầu ${tenDich}: "${g.dich.deBai.trim()}" — Ý chấm: "${g.yCham}"`,
+      giaiThich: `Phần học sinh nhìn thấy ở ${dsNguon.join(', ')} cung cấp trực tiếp nội dung (${g.nguon.map((n) => n.bangChung).join('; ')}) trùng với ý chấm "${g.yCham}" của ${tenDich}.`,
+      deXuatSua: `Điều chỉnh ${dsNguon.join(' / ')} hoặc thay ý hỏi của ${tenDich} để học sinh không lấy được đáp án từ câu khác.`,
+      doiMucDoHoacYccd: `Khi sửa ${dsNguon.join(' / ')} hoặc ${tenDich}, kiểm tra lại để giữ đúng YCCĐ và mức độ trong ma trận.`,
+    });
   }
   return kq;
 }
