@@ -41,8 +41,8 @@ const HU_TU = new Set([
   'của', 'và', 'các', 'những', 'một', 'hai', 'ba', 'bốn', 'trong', 'ngoài', 'cho', 'với', 'được', 'làm', 'khi',
   'nào', 'gì', 'sao', 'như', 'thế', 'này', 'đó', 'sau', 'trước', 'để', 'về', 'từ', 'theo', 'hoặc', 'hay', 'nếu',
   'thì', 'mà', 'là', 'có', 'không', 'đúng', 'sai', 'em', 'hãy', 'nêu', 'kể', 'tên', 'trình', 'bày', 'giải', 'thích',
-  'câu', 'ý', 'điểm', 'biện', 'pháp', 'cách', 'việc', 'của', 'bạn', 'học', 'sinh', 'phù', 'hợp', 'trên', 'dưới',
-  'cùng', 'nhiều', 'ít', 'lớn', 'nhỏ', 'đủ', 'mỗi', 'rồi', 'nên', 'vào', 'ra', 'ở', 'tại', 'đến', 'bằng', 'gồm',
+  'câu', 'ý', 'điểm', 'biện', 'pháp', 'cách', 'việc', 'bạn', 'học', 'sinh', 'phù', 'hợp', 'trên', 'dưới',
+  'cùng', 'nhiều', 'ít', 'lớn', 'nhỏ', 'đủ', 'mỗi', 'rồi', 'nên', 'vào', 'ra', 'ở', 'tại', 'đến', 'bằng', 'gồm', 'bị',
 ]);
 
 function tuNoiDung(s: string): string[] {
@@ -190,12 +190,12 @@ function kiemTraBienPhapKhongPhuHop(c: CauDe): CanhBaoChatLuong | null {
 }
 
 /**
- * 4. Phát hiện câu này tiết lộ trực tiếp đáp án của câu khác (gộp theo từng ý chấm ở câu đích).
- * Chỉ cảnh báo khi phần học sinh nhìn thấy ở câu nguồn chứa đủ cụm từ khóa đặc trưng của ý chấm
- * (tối thiểu 2 cụm 2-từ không trùng nhau hoặc chứa mệnh đề ý chấm >= 14 ký tự, hoặc chứa >= 2 thành phần liệt kê trong ý chấm).
+ * 4. Phát hiện câu này tiết lộ trực tiếp đáp án của câu khác.
+ * - Chỉ cảnh báo khi một câu nguồn cung cấp đủ bằng chứng thực sự (>= 50% từ khóa nội dung của ý chấm
+ *   HOẶC liệt kê >= 2 thành phần của ý chấm) chứ không chỉ trùng 2 từ đơn lẻ (như "hô hấp; con người").
+ * - Gộp tất cả các ý bị lộ theo cùng cặp "Câu nguồn → Câu đích" thành một mục để giáo viên dễ đọc.
  */
 function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
-  // Các cụm 2 từ xuất hiện ở >= 3 câu trong đề là thuật ngữ chủ đề chung, không tính là bằng chứng lộ đáp án
   const tanSuatCum = new Map<string, number>();
   for (const c of cau) {
     for (const cum of new Set(tachCumHaiTu(`${c.deBai} ${c.luaChon.join(' ')}`))) {
@@ -204,11 +204,11 @@ function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
   }
   const cumChuDeChung = new Set([...tanSuatCum.entries()].filter(([, n]) => n >= 3).map(([k]) => k));
 
-  // Gom theo (khoa câu đích + ý chấm)
-  const nhomTheoY = new Map<string, {
+  // Gom theo cặp "khoaNguon -> khoaDich"
+  const nhomTheoCap = new Map<string, {
+    nguon: CauDe;
     dich: CauDe;
-    yCham: string;
-    nguon: { ten: string; trichDoan: string; bangChung: string }[];
+    mucLo: { yCham: string; trichDoanNguon: string }[];
   }>();
 
   for (const dich of cau) {
@@ -218,16 +218,21 @@ function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
 
     for (const yCham of cacY) {
       const yChuan = chuanHoa(yCham);
+      const tuY = [...new Set(tuNoiDung(yCham))];
       const cumY = [...new Set(tachCumHaiTu(yCham))].filter((x) => !cumChuDeChung.has(x));
-      if (cumY.length < 2 && yChuan.length < 16) continue;
+      if (tuY.length < 3) continue;
 
       for (const nguon of cau) {
         if (nguon.khoa === dich.khoa) continue;
         const doanThay = cacDoanHocSinhThay(nguon);
-        let khopTot: { doan: string; bangChung: string } | null = null;
+        let doanKhop: string | null = null;
 
         for (const doan of doanThay) {
           const doanChuan = chuanHoa(doan);
+          const tuDoan = new Set(tuNoiDung(doan));
+          const tuTrung = tuY.filter((w) => tuDoan.has(w));
+          const tyLePhu = tuTrung.length / tuY.length;
+
           const cumDoan = new Set(tachCumHaiTu(doan).filter((x) => !cumChuDeChung.has(x)));
           const cumTrung = cumY.filter((x) => cumDoan.has(x));
 
@@ -240,47 +245,46 @@ function kiemTraLoDapAnCheo(cau: CauDe[]): CanhBaoChatLuong[] {
           const loTrucTiep =
             (yChuan.length >= 16 && doanChuan.includes(yChuan)) ||
             tpTrung.length >= 2 ||
-            (cumTrung.length >= 2 && new Set(cumTrung.flatMap((x) => x.split(' '))).size >= 3);
+            (cumTrung.length >= 2 && tyLePhu >= 0.5) ||
+            (cumTrung.length >= 1 && tyLePhu >= 0.65);
 
           if (loTrucTiep) {
-            khopTot = {
-              doan,
-              bangChung: tpTrung.length >= 2 ? tpTrung.join(', ') : cumTrung.slice(0, 3).join('; '),
-            };
+            doanKhop = doan;
             break;
           }
         }
 
-        if (!khopTot) continue;
-        const key = `${dich.khoa}::${yCham}`;
-        const existing = nhomTheoY.get(key);
-        const item = { ten: nhanCau(nguon), trichDoan: khopTot.doan, bangChung: khopTot.bangChung };
+        if (!doanKhop) continue;
+        const key = `${nguon.khoa}->${dich.khoa}`;
+        const existing = nhomTheoCap.get(key);
         if (existing) {
-          if (!existing.nguon.some((n) => n.ten === item.ten)) existing.nguon.push(item);
+          if (!existing.mucLo.some((m) => m.yCham === yCham)) {
+            existing.mucLo.push({ yCham, trichDoanNguon: doanKhop });
+          }
         } else {
-          nhomTheoY.set(key, { dich, yCham, nguon: [item] });
+          nhomTheoCap.set(key, { nguon, dich, mucLo: [{ yCham, trichDoanNguon: doanKhop }] });
         }
       }
     }
   }
 
   const kq: CanhBaoChatLuong[] = [];
-  for (const g of nhomTheoY.values()) {
+  for (const g of nhomTheoCap.values()) {
+    const tenNguon = nhanCau(g.nguon);
     const tenDich = nhanCau(g.dich);
-    const dsNguon = g.nguon.map((n) => n.ten);
-    const trichNguon = g.nguon.map((n) => `${n.ten}: "${n.trichDoan}"`).join(' | ');
-    const capThongTin = g.nguon.map((n) => n.bangChung).join('; ');
+    const dsY = g.mucLo.map((m) => `"${m.yCham}"`).join('; ');
+    const trichNguon = [...new Set(g.mucLo.map((m) => `${tenNguon}: "${m.trichDoanNguon}"`))].join(' | ');
     kq.push({
       khoa: g.dich.khoa,
       cau: tenDich,
-      cauLienQuan: [dsNguon.join(', '), tenDich],
+      cauLienQuan: [tenNguon, tenDich],
       loai: 'LO_DAP_AN_CHEO',
-      tomTat: `${dsNguon.join(', ')} cung cấp "${capThongTin}", học sinh có thể trả lời ý "${g.yCham}" của ${tenDich}.`,
+      tomTat: `Đoạn học sinh thấy ở ${tenNguon} gợi trực tiếp ý chấm ${dsY} của ${tenDich}.`,
       trichDoanNguon: trichNguon,
-      trichDoanDich: `Ý chấm ${tenDich}: "${g.yCham}"`,
-      giaiThich: `Phần học sinh nhìn thấy ở ${dsNguon.join(', ')} nêu trực tiếp "${capThongTin}", trùng với ý chấm "${g.yCham}" của ${tenDich}.`,
-      deXuatSua: `Điều chỉnh ${dsNguon.join(' / ')} hoặc đổi ý hỏi của ${tenDich} để không gợi ý đáp án.`,
-      doiMucDoHoacYccd: `Khi sửa ${dsNguon.join(' / ')} hoặc ${tenDich}, kiểm tra lại để giữ đúng YCCĐ và mức độ trong ma trận.`,
+      trichDoanDich: `Ý chấm ${tenDich}: ${dsY}`,
+      giaiThich: `Phần học sinh nhìn thấy ở ${tenNguon} cung cấp trực tiếp nội dung để trả lời ${g.mucLo.length} ý của ${tenDich}: ${dsY}.`,
+      deXuatSua: `Điều chỉnh ${tenNguon} hoặc đổi ý hỏi của ${tenDich} để học sinh không lấy được đáp án từ câu trước.`,
+      doiMucDoHoacYccd: `Khi sửa ${tenNguon} hoặc ${tenDich}, kiểm tra lại để giữ đúng YCCĐ và mức độ trong ma trận.`,
     });
   }
   return kq;

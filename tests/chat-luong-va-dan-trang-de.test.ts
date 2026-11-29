@@ -129,34 +129,31 @@ describe('Sửa lỗi biểu điểm và kiểm tra số học', () => {
     expect(canhBao.some((x) => x.includes('Câu 8') && x.includes('Cần xác nhận cách tính điểm'))).toBe(true);
   });
 
-  it('xử lý đúng trọng số trên cùng dòng, mức bộ phận khi chỉ nêu tên, lệch điểm, thiếu điểm gốc và quy định tối thiểu 0,5đ', () => {
-    // 1. Trọng số hợp lệ (>= 0,5đ: 0,5 + 0,5) kèm mức bộ phận không bị cộng dồn
-    const kqDu = phanTichDiemHuongDan(
-      'Nêu 2 cặp dụng cụ - công việc.',
-      'Bình tưới – tưới nước (0,5 điểm, nếu chỉ nêu tên được 0 điểm), xẻng nhỏ – xúc đất (0,5 điểm)',
+  it('xử lý đúng trọng số 0,4 + 0,4 + 0,2 (có mức một phần 0,2), tình huống câu 10 và lệch điểm thật', () => {
+    // 1. Ví dụ kiểm thử Câu 7: 3 ý độc lập 0,4 + 0,4 + 0,2 = 1 điểm; mức 0,2 một phần của ý 0,4 không làm đổi tổng
+    const kq7 = phanTichDiemHuongDan(
+      'So sánh đặc điểm hai loại chậu.',
+      'Độ nặng nhẹ: chậu nhựa nhẹ, chậu xi măng nặng hơn (0,4 điểm; nêu đúng một vế: 0,2 điểm)\nĐáy chậu có lỗ thoát nước (0,4 điểm; nêu chưa rõ: 0,2 điểm)\nMàu sắc, kiểu dáng đa dạng (0,2 điểm)',
       1,
     );
-    expect(kqDu?.trangThai).toBe('HOP_LE');
-    expect(kqDu?.diemTinhDuoc).toBe(1);
+    expect(kq7?.trangThai).toBe('HOP_LE');
+    expect(kq7?.diemTinhDuoc).toBe(1);
 
-    // 2. Mức điểm thành phần < 0,5 điểm (ví dụ 0,4 hoặc 0,25) bị báo lỗi quy định điểm thành phần tối thiểu 0,5 điểm
-    const deNho = taoDeCongNgheMau();
-    deNho.cau[6].huongDanCham = 'Ý 1 (0,4 điểm)\nÝ 2 (0,6 điểm)';
-    const loiNho = kiemTraBieuDiemDe(deNho);
-    expect(loiNho.some((x) => x.includes('Câu 7') && x.includes('nhỏ hơn mức tối thiểu 0,5 điểm'))).toBe(true);
+    // 2. Tình huống Câu 10 ("dùng bình tưới", "tưới nhẹ", "tưới đều") có mức 0,25 hoặc thiếu điểm: không vừa báo đỏ vừa báo vàng
+    const de10 = taoDeCongNgheMau();
+    de10.cau[9].deBai = 'Hãy nêu cách tưới nước cho cây hoa mới trồng.';
+    de10.cau[9].huongDanCham = 'Ý 1: dùng bình tưới phù hợp (0,25 điểm)\nÝ 2: tưới nhẹ vào gốc\nÝ 3: tưới đều đủ ẩm giá thể (0,5 điểm)';
+    const cb10: string[] = [];
+    const loi10 = kiemTraBieuDiemDe(de10, cb10);
+    expect(loi10).toEqual([]); // Không báo đỏ vì 0,25 khi chưa rõ điểm gốc của ý 2
+    expect(cb10.filter((x) => x.includes('Câu 10'))).toHaveLength(1);
 
-    // 3. Dữ liệu thực sự cộng ra 0,4/1 -> giữ lỗi đỏ và hiển thị phép tính (0,2 + 0,2)
+    // 3. Dữ liệu thực sự cộng lệch (0,2 + 0,2 = 0,4 / 1 điểm) -> báo lỗi đỏ kèm phép tính
     const deLech = taoDeCongNgheMau();
     deLech.cau[7].huongDanCham = 'Cặp 1 (0,2 điểm)\nCặp 2 (0,2 điểm)';
     const loiLech = kiemTraBieuDiemDe(deLech);
-    expect(loiLech.some((x) => x.includes('0,4 điểm (0,2 + 0,2)'))).toBe(true);
-
-    // 4. Thiếu điểm gốc ("Đáy chậu có lỗ thoát nước:" không có điểm) -> báo Cần bổ sung điểm tối đa, không kết luận 0,4
-    const deThieuGoc = taoDeCongNgheMau();
-    deThieuGoc.cau[6].huongDanCham = 'Độ nặng nhẹ: chậu nhựa nhẹ hơn (0,4 điểm)\nĐáy chậu có lỗ thoát nước:\nMàu sắc: tùy học sinh';
-    const cbThieu: string[] = [];
-    kiemTraBieuDiemDe(deThieuGoc, cbThieu);
-    expect(cbThieu.some((x) => x.includes('Câu 7') && x.includes('Cần bổ sung điểm tối đa của từng ý'))).toBe(true);
+    expect(loiLech).toHaveLength(1);
+    expect(loiLech[0]).toContain('0,4 điểm (0,2 + 0,2)');
   });
 
   it('đối chiếu nội dung XML xuất Word khớp cùng phiên bản đề và phát hiện mẫu sai 0,5đ', async () => {
@@ -219,6 +216,19 @@ describe('Rà soát chất lượng câu hỏi và đáp án trên toàn đề',
     de10.cau[9].huongDanCham = 'Ý 1: tưới đều, đủ ẩm toàn bộ đất (giá thể) trong chậu (0,5 điểm)\nÝ 2: tưới vào sáng sớm hoặc chiều mát (0,5 điểm)\nHọc sinh chỉ nêu chung chung "tưới nước cho cây" mà không có cách tưới thì không cho điểm.';
     const cb10 = kiemTraChatLuongToanDe(de10).filter((x) => x.loai === 'LO_DAP_AN_CHEO' && x.cau === 'Câu 10');
     expect(cb10.every((x) => !x.trichDoanDich?.includes('không cho điểm') && !x.tomTat.includes('thể chậu'))).toBe(true);
+
+    // Chỉ trùng "hô hấp" và "con người" chưa đủ suy ra "cung cấp oxygen"; nhưng cặp dụng cụ + công dụng vẫn báo và gộp theo cặp câu
+    const deGop = taoDeCongNgheMau();
+    deGop.cau[0].deBai = 'Hô hấp của con người diễn ra như thế nào?';
+    deGop.cau[0].luaChon = ['Hít thở đều', 'Chạy nhanh', 'Ngủ sâu', 'Ăn uống'];
+    deGop.cau[5].huongDanCham = '(3) Cung cấp khí oxygen cho hoạt động hô hấp của con người (1 điểm)';
+    deGop.cau[3].deBai = 'Bình tưới dùng để tưới nước quanh gốc cây và găng tay làm vườn giúp bảo vệ đôi tay khi trồng cây.';
+    deGop.cau[7].huongDanCham = 'Tưới nước quanh gốc cây: bình tưới cây (0,5 điểm)\nBảo vệ đôi tay: găng tay làm vườn (0,5 điểm)';
+    const cbGop = kiemTraChatLuongToanDe(deGop).filter((x) => x.loai === 'LO_DAP_AN_CHEO');
+    expect(cbGop.some((x) => x.cau === 'Câu 6' && x.cauLienQuan[0] === 'Câu 1')).toBe(false);
+    const cap48 = cbGop.filter((x) => x.cau === 'Câu 8' && x.cauLienQuan[0] === 'Câu 4');
+    expect(cap48).toHaveLength(1); // Đã gộp 2 ý vào 1 mục cho cặp Câu 4 -> Câu 8
+    expect(cap48[0].trichDoanNguon).toContain('Bình tưới dùng để tưới nước quanh gốc cây');
   });
 
   it('không báo nhầm khi hai câu chỉ cùng chủ đề nhưng không lộ đáp án', () => {
