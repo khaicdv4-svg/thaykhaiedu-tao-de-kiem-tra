@@ -472,6 +472,30 @@ function docBangDiemTheoMuc(
 // Bảng "Số câu và số điểm" + cặp TN/TL theo mức (Khoa học, LS&ĐL, Công nghệ)
 // ---------------------------------------------------------------------------
 
+const lamTron2 = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Chia điểm của một dòng cho các câu. Có cột "Tổng điểm" TN/TL thì mỗi hình thức nhận đúng số điểm ghi ở đó
+ * (dòng "2 Câu 3 Điểm": Câu 1 TN 1 điểm, Câu 9 TL 2 điểm). Không có hoặc lệch với tổng dòng thì chia đều.
+ */
+export function chiaDiemTheoHinhThuc(cau: CauHoiMaTran[], tong: number, tongTheoHT: Record<HinhThucCau, number | null>, nhanDong: string, canhBao: string[]): void {
+  const nhom = (['TN', 'TL'] as const).map((ht) => ({ ht, ds: cau.filter((c) => c.hinh_thuc === ht), t: tongTheoHT[ht] }));
+  const coGhi = nhom.filter((g) => g.ds.length && g.t !== null && g.t > 0);
+  const chuaGhi = nhom.filter((g) => g.ds.length && !(g.t !== null && g.t > 0));
+  const daGhi = coGhi.reduce((s, g) => s + (g.t ?? 0), 0);
+  const conLai = lamTron2(tong - daGhi);
+  const hopLe = coGhi.length > 0 && (chuaGhi.length ? conLai > 0 : Math.abs(conLai) < 1e-9);
+  if (!hopLe) {
+    if (coGhi.length) canhBao.push(`${nhanDong}: cột Tổng điểm (TN, TL) không khớp ${String(tong).replace('.', ',')} điểm của dòng, app chia đều điểm cho các câu.`);
+    const moiCau = lamTron2(tong / cau.length);
+    cau.forEach((c) => (c.diem = moiCau));
+    return;
+  }
+  for (const g of coGhi) g.ds.forEach((c) => (c.diem = lamTron2((g.t ?? 0) / g.ds.length)));
+  const ds = chuaGhi.flatMap((g) => g.ds);
+  ds.forEach((c) => (c.diem = lamTron2(conLai / ds.length)));
+}
+
 function docBangCapMuc(luoi: Luoi, td: TieuDe, canhBao: string[]): { dong: DongDoc[]; tiLe?: Record<'1' | '2' | '3', number> } | null {
   const cotYccd = cotCo(td, /yeu cau can dat/);
   const cotSoDiem = cotCo(td, /so cau va so diem/);
@@ -489,6 +513,8 @@ function docBangCapMuc(luoi: Luoi, td: TieuDe, canhBao: string[]): { dong: DongD
     if (m) tiLe[m[1] as '1' | '2' | '3'] = Number(m[2]);
   }
 
+  // Cột "Tổng điểm" có cặp TN, TL: điểm thật của từng hình thức trong dòng (dòng 2 câu 3 điểm: TN 1, TL 2)
+  const coCotTongDiem = td.o.some((x) => /tong diem/.test(x.t));
   const h1 = td.hCuoi + 1;
   const h2 = hangCuoiDuLieu(luoi, h1);
   const out: DongDoc[] = [];
@@ -504,13 +530,18 @@ function docBangCapMuc(luoi: Luoi, td: TieuDe, canhBao: string[]): { dong: DongD
     const soCauGhi = nSoDiem.includes('cau') ? docSo(nSoDiem.split('cau')[0] ?? '') : null;
     const diemGhi = nSoDiem.includes('diem') ? docSo(nSoDiem.split('cau').slice(1).join(' ') || nSoDiem) : null;
     const cau: CauHoiMaTran[] = [];
+    const tongTheoHT: Record<HinhThucCau, number | null> = { TN: null, TL: null };
     const da = new Set<number>();
     for (let rr = r; rr <= r2; rr++) {
       for (const n of luoi[rr]) {
         if (!n || da.has(n.id) || n.c0 <= cotSoDiem || !n.o.chu.trim()) continue;
         da.add(n.id);
         const k = viTriTheoCot(n.c0);
-        if (k < 0 || k >= 6) continue; // cột Tổng
+        if (k === 6 || k === 7) {
+          if (coCotTongDiem) tongTheoHT[k === 6 ? 'TN' : 'TL'] = docSo(n.o.chu);
+          continue;
+        }
+        if (k < 0 || k > 7) continue;
         const muc = (Math.floor(k / 2) + 1) as MucDo;
         const hinhThuc: HinhThucCau = k % 2 === 0 ? 'TN' : 'TL';
         const { cau: so, dang } = docOCau(n.o.chu, false);
@@ -523,8 +554,7 @@ function docBangCapMuc(luoi: Luoi, td: TieuDe, canhBao: string[]): { dong: DongD
     }
     if (cau.length) {
       const tong = diemGhi ?? cau.length;
-      const moiCau = Math.round((tong / cau.length) * 100) / 100;
-      cau.forEach((c) => (c.diem = moiCau));
+      chiaDiemTheoHinhThuc(cau, tong, tongTheoHT, nhanDong, canhBao);
       if (soCauGhi !== null && soCauGhi !== cau.length) {
         canhBao.push(`${nhanDong}: cột "Số câu và số điểm" ghi ${soCauGhi} câu nhưng các cột mức có ${cau.length} câu.`);
       }

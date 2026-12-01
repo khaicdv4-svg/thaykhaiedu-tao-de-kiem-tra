@@ -207,6 +207,23 @@ describe('Khoa học, LS&ĐL (cặp TN/TL theo mức)', () => {
     const ds = danhSachCau(kq.mtc!).map((c) => [c.cau.cau, c.cau.muc, c.cau.hinh_thuc, c.cau.dang, c.cau.diem]);
     expect(ds).toEqual([['7', 2, 'TN', 'TLN', 1], ['1', 1, 'TN', 'NLC', 1], ['9', 3, 'TL', null, 2]]);
   });
+
+  it('LS&ĐL cuối năm: dòng 2 câu 3 điểm chia theo cột Tổng điểm TN/TL, không chia đều', () => {
+    const dau = [
+      [o('MẠCH KIẾN THỨC', 1, 2), o('YÊU CẦU CẦN ĐẠT', 1, 2), o('SỐ CÂU VÀ SỐ ĐIỂM', 1, 2), o('Mức 1 (40%)', 2), o('Mức 2 (30%)', 2), o('Mức 3 (30%)', 3), o('Tổng điểm 10 điểm', 4)],
+      [o('TN'), o('TL/TH'), o('TN'), o('TL/TH', 2), o('TN'), o('TL/TH', 2), o('TN'), o('TL/TH', 3)],
+    ];
+    const bai15 = [o('Bài 15. Thiên nhiên vùng Bắc Trung Bộ và Nam Trung Bộ'), o('- Xác định vị trí.'), o('2 Câu\n3 Điểm'), o('1\n(Câu 1)\nNLC'), o(''), o(''), o('', 2), o(''), o('1\n(Câu 9)', 2), o('1', 2), o('2', 3)];
+    const kq = docMaTranChungTuBang([bang([...dau, bai15])], { maMon: 'LS_DL', tenMon: 'Lịch sử và Địa lí', ky: 'CUOI_NAM', phienBan: 1 });
+    const ds = danhSachCau(kq.mtc!).map((c) => [c.cau.cau, c.cau.hinh_thuc, c.cau.diem]);
+    expect(ds).toEqual([['1', 'TN', 1], ['9', 'TL', 2]]);
+
+    // Cột Tổng điểm lệch với điểm của dòng: chia đều và cảnh báo
+    const lech = [...bai15.slice(0, 9), o('1', 2), o('1', 3)];
+    const kq2 = docMaTranChungTuBang([bang([...dau, lech])], { maMon: 'LS_DL', tenMon: 'Lịch sử và Địa lí', ky: 'CUOI_NAM', phienBan: 1 });
+    expect(danhSachCau(kq2.mtc!).map((c) => c.cau.diem)).toEqual([1.5, 1.5]);
+    expect(kq2.canhBao.join(' ')).toMatch(/không khớp 3 điểm/);
+  });
 });
 
 describe('Tiếng Việt (3 bảng)', () => {
