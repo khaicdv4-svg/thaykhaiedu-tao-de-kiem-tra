@@ -35,7 +35,7 @@ export function quyetDinhHinhTheoNguCanh(ctx: NguCanhQuyetDinhHinh): QuyetDinhHi
   const goiYTheoTuoi =
     lop <= 3
       ? 'Lớp 1–3: dùng vật quen thuộc, đường nét rõ, ít chi tiết cạnh tranh, nhãn ngắn A, B, C.'
-      : 'Lớp 4–5: có thể dùng hình so sánh, sơ đồ, bảng, biểu đồ hoặc lược đồ nếu học sinh đã học cách đọc.';
+      : 'Lớp 4–5: có thể dùng hình so sánh, sơ đồ, bảng, biểu đồ; lược đồ, bản đồ lấy từ SGK (AI không vẽ).';
 
   // Nếu giáo viên đã chọn kiểu hình cụ thể ở đặc tả
   if (ctx.hinhKem && ctx.hinhKem !== 'KHONG') {
@@ -82,7 +82,7 @@ export function quyetDinhHinhTheoNguCanh(ctx: NguCanhQuyetDinhHinh): QuyetDinhHi
       vaiTro: 'BAT_BUOC',
       kieuHinh: 'SO_DO',
       lyDo: 'Học sinh phải quan sát sơ đồ/lược đồ để trả lời.',
-      goiYThietKe: `${goiYTheoTuoi} Lược đồ vẽ đơn giản, đúng vị trí tương đối; câu hỏi không dựa vào đường biên giới chi tiết.`,
+      goiYThietKe: `${goiYTheoTuoi} Lược đồ, bản đồ cắt từ SGK (AI không vẽ); đánh dấu A, B, C và che tên nếu tên là đáp án.`,
     };
   }
   if (/quan sát|nhận dạng|hình bên|hình dưới đây|hai dụng cụ|dụng cụ a và b/i.test(text)) {

@@ -91,3 +91,12 @@ export async function svgSangHinh(svg: string, rong: number, cao: number, moTa: 
     return { ...h, moTa };
   } finally { URL.revokeObjectURL(url); }
 }
+
+/**
+ * Hình cắt từ trang SGK: thu nhỏ, đổi đen trắng như ảnh tải lên. `ten` ghi nguồn (ví dụ "SGK tr. 64")
+ * để kiểm định phân biệt với hình AI vẽ.
+ */
+export function canvasCatSangHinh(nguon: HTMLCanvasElement, ten: string, moTa: string): HinhCau {
+  const h = canvasSangHinh(veLenCanvas(nguon, nguon.width, nguon.height), ten, ten);
+  return { ...h, moTa };
+}

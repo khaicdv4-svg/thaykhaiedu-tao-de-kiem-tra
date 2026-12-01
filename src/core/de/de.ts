@@ -14,6 +14,7 @@ import { kiemDinhTiengViet, taoNoiDungTiengVietRong, type NoiDungTiengViet } fro
 import type { KyKiemTraBaiDoc } from '@/core/reading-passages/quy-dinh';
 import { kiemTraDangBai } from '@/core/de/dang-bai';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
+import { laHinhAIVe, laHinhBanDo } from '@/core/de/hinh-sgk';
 
 export type TrangThaiDe =
   | 'BAN_NHAP' | 'CAN_KIEM_TRA' | 'CO_LOI' | 'CAN_KIEM_TRA_LAI' // đang soạn
@@ -530,6 +531,9 @@ function kiemDinhMotCau(c: CauDe, lop?: number | null): string[] {
   }
   if (hinh.some((h) => h.anh && (!DAU_ANH.test(h.anh) || h.anh.length > TOI_DA_KY_TU_MOT_HINH))) loi.push(`${t}: có hình không đúng định dạng hoặc quá nặng. Thêm lại hình (PNG hoặc JPG).`);
   for (const so of new Set(soKhungTrongDeBai(c.deBai))) if (so < 1 || so > hinh.length) loi.push(`${t}: đề bài có [Hình ${so}] nhưng câu chưa có khung hình số ${so}.`);
+  if (hinh.some((h) => h.anh && laHinhAIVe(h) && laHinhBanDo({ moTa: h.moTa, deBai: c.deBai }))) {
+    loi.push(`${t}: bản đồ, lược đồ do AI vẽ, không được dùng. Xóa hình và lấy lược đồ từ SGK.`);
+  }
 
   if (c.dang === 'NLC') {
     const nhan = nhanLuaChonTheoLop(lop);

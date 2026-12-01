@@ -13,9 +13,10 @@ describe('Kiến thức tổ khối 4 chuyển từ skill vào lời nhắc AI',
     expect(c12).toMatch(/không lặp tiền tệ/);
     expect(c12).toMatch(/ƯU TIÊN có hình HO_TRO/);
   });
-  it('Khoa học, LS&ĐL, Công nghệ: ưu tiên hình; LS&ĐL được vẽ lược đồ đơn giản', () => {
+  it('Khoa học, LS&ĐL, Công nghệ: ưu tiên hình; lược đồ LS&ĐL lấy từ SGK, AI không vẽ', () => {
     expect(quyTacHinh({ maMon: 'CONG_NGHE', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/ƯU TIÊN có hình/);
-    expect(quyTacHinh({ maMon: 'LS_DL', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/không hỏi đường biên giới chính xác/);
+    expect(quyTacHinh({ maMon: 'LS_DL', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/PHẢI LẤY TỪ SÁCH GIÁO KHOA, AI không vẽ/);
+    expect(quyTacHinh({ maMon: 'KHOA_HOC', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/ưu tiên lấy từ SGK/);
     expect(quyTacHinh({ maMon: 'TIENG_VIET', muc: 1, hinhThuc: 'TN', diem: 0.5 })).toMatch(/không chèn hình/);
     expect(soHinhHoTroToiDa('KHOA_HOC')).toBe(3);
   });

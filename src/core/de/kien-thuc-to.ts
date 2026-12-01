@@ -148,6 +148,7 @@ export function quyTacHinh(c: CauKhung): string {
     'Phép thử: bỏ hình đi, học sinh có còn làm đúng việc mà YCCĐ cần đánh giá không? Không còn làm được thì hình BAT_BUOC; hình giúp hiểu tình huống nhanh hơn, bớt chữ thì HO_TRO; câu chữ đã đủ thì KHONG.',
     'Hình phải phục vụ câu hỏi, KHÔNG để trang trí (không nhân vật hoạt hình, tranh nền, khung màu). Hình không được lộ đáp án: không ghi tên đáp án lên hình, dùng nhãn trung tính A, B, C, D hoặc 1, 2, 3; câu hỏi trình tự thì không đánh số bước trên hình.',
     'Hình nét đen trên nền trắng (đề in trắng đen), đơn giản, một hình mỗi câu. Số đo, số liệu ghi trên hình phải khớp đề bài và đáp án.',
+    'Hình minh họa ưu tiên lấy từ SGK: nếu SGK có hình phù hợp (tranh, ảnh, sơ đồ, lược đồ) thì "moTa" ghi "Lấy từ SGK: <tên hình, bài, trang>" để giáo viên cắt hình trong sách; không có mới mô tả để AI vẽ.',
     'Câu không kèm hình thì KHÔNG nhắc tới hình, lược đồ, bản đồ, bảng (không viết "Em hãy nhớ lại lược đồ…", "Khi xác định trên lược đồ…"); hỏi thẳng bằng lời.',
   ];
   let mon: string[] = [];
@@ -161,7 +162,7 @@ export function quyTacHinh(c: CauKhung): string {
   } else if (laMonBaTo(c.maMon)) {
     mon = [
       'Khoa học, Lịch sử và Địa lí, Công nghệ: tổ ƯU TIÊN có hình khi có thể. Nên dùng hình cho: nhận dạng đồ vật, dụng cụ, chi tiết (bộ lắp ghép, dụng cụ trồng cây, đồ chơi), sơ đồ (chuỗi thức ăn, vòng tuần hoàn của nước, quy trình các bước), thí nghiệm đơn giản (cốc nước, ngọn nến, đèn), tháp dinh dưỡng, công trình, đồ vật văn hoá; bảng số liệu, biểu đồ cột khi câu hỏi yêu cầu đọc, so sánh số liệu.',
-      c.maMon === 'LS_DL' ? 'Lịch sử và Địa lí: ĐƯỢC dùng lược đồ, bản đồ đơn giản khi câu hỏi cần (xác định vị trí vùng, tỉnh, dãy núi, sông, di sản; hướng; vùng giáp biển), kieu "LUOC_DO"; bảng số liệu (nhiệt độ, lượng mưa, dân số, sản lượng) kieu "BANG"; biểu đồ cột kieu "BIEU_DO". Lược đồ vẽ đơn giản: các vùng là khối hình gọn, ghi tên hoặc kí hiệu A, B, C, mũi tên chỉ hướng Bắc, chú giải ngắn; câu hỏi chỉ hỏi vị trí tương đối, tên đối tượng (không hỏi đường biên giới chính xác). Tên, số liệu trên lược đồ, bảng phải đúng SGK 2026–2027; nếu hỏi "vùng A là vùng nào" thì không ghi tên vùng lên hình.' : '',
+      c.maMon === 'LS_DL' ? 'Lịch sử và Địa lí: câu xác định vị trí (vùng, tỉnh, dãy núi, sông, di sản, hướng) ĐƯỢC dùng lược đồ, bản đồ, kieu "LUOC_DO", nhưng lược đồ PHẢI LẤY TỪ SÁCH GIÁO KHOA, AI không vẽ (bản đồ quốc gia không được sai). "moTa" ghi rõ lấy hình nào trong SGK (tên lược đồ, bài, trang) và cần đánh dấu A, B, C ở đâu. Câu hỏi chỉ hỏi vị trí tương đối, tên đối tượng; nếu hỏi "vùng A là vùng nào" thì nhắc giáo viên che tên vùng trên lược đồ. Bảng số liệu (nhiệt độ, lượng mưa, dân số, sản lượng) kieu "BANG"; biểu đồ cột kieu "BIEU_DO". Tên, số liệu phải đúng SGK 2026–2027.' : '',
       'Câu tự luận tình huống ngắn đã rõ bằng chữ thì không cần hình.',
     ].filter(Boolean);
   }

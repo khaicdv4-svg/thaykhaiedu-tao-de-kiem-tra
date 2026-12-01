@@ -9,13 +9,15 @@
 import { tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Download, Eye, FilePlus2, Lock, MoreHorizontal, PenLine, Trash2, Loader2, RefreshCw, Save, Send, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, Eye, FilePlus2, ImagePlus, Lock, MoreHorizontal, PenLine, Trash2, Loader2, RefreshCw, Save, Send, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
 import { TienTrinh5Buoc } from '@/components/ui/TienTrinh5Buoc';
 import { ValidationPanel } from '@/components/matrices/ValidationPanel';
 import { BaiDocTiengViet } from '@/components/de/BaiDocTiengViet';
 import { XemTruocDe } from '@/components/de/XemTruocDe';
 import { NganHangCauHoi } from '@/components/de/NganHangCauHoi';
 import { VietLaiCauAI } from '@/components/de/VietLaiCauAI';
+import { LayHinhTuSgk } from '@/components/de/LayHinhTuSgk';
+import { LY_DO_KHONG_VE_BAN_DO, laHinhAIVe, laHinhBanDo } from '@/core/de/hinh-sgk';
 import { goiYTuNganHang, type GoiYMotCau } from '@/core/de/goi-y-ngan-hang';
 import { demSoCauDacTa, TEN_KIEU_HINH } from '@/core/dac-ta/dac-ta';
 import { svgSangHinh } from '@/core/utils/anh-de';
@@ -58,6 +60,7 @@ import {
   trangThaiDeSauKiemDinh,
   type CauDe,
   type DeKiemTra,
+  type HinhCau,
   type KetQuaKiemDinhDe,
   type NoiDungCau,
   type TrangThaiDe,
@@ -175,6 +178,8 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const [goiY, setGoiY] = useState<Record<string, { dang?: boolean; text?: string; canh?: string }>>({});
   type KetQuaSach = { dang?: 'soan' | 'doi'; loi?: string; thieu?: string[]; trang?: string; soan?: { deBai: string; luaChon: string[]; dapAn: string; huongDanCham: string; khongDuCanCu: boolean; ghiChu: string; cacDe?: { deBai: string; huongDanCham: string }[]; moTaHinh?: string; hinhDeXuat?: { can: 'BAT_BUOC' | 'HO_TRO' | 'KHONG'; kieu: string; moTa: string } }; doi?: { trongPhamVi: string; khopSach: string; dapAnDung: string; chepNguyenSach: string; nhanXet: string[]; goiY: string } };
   const [sach, setSach] = useState<Record<string, KetQuaSach>>({});
+  /** Câu đang mở công cụ lấy hình từ SGK */
+  const [layHinhSgk, setLayHinhSgk] = useState<string | null>(null);
   // Bài đọc Tiếng Việt chọn ở bước 1 (null: chưa chọn ở bước 1, đề giữ bài đang có)
   const [baiDocChon, setBaiDocChon] = useState<BaiDocChon | null>(null);
   // Tự lưu bản nháp như bước 3
@@ -480,11 +485,13 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
    * Câu đặc tả yêu cầu hình: AI vẽ ngay theo mô tả AI soạn kèm đề bài, gắn vào khung [Hình 1].
    * Hình cho từng phương án A–D vẫn để thầy cô vẽ ở từng câu. Trả về lỗi (nếu có) để báo lại, không chặn việc soạn.
    */
-  const veHinhTuDong = async (c: CauDe, deBai: string, luaChon: string[], moTa: string, kieuAI?: string): Promise<{ p?: Partial<NoiDungCau>; loi?: string }> => {
+  const veHinhTuDong = async (c: CauDe, deBai: string, luaChon: string[], moTa: string, kieuAI?: string): Promise<{ p?: Partial<NoiDungCau>; loi?: string; canSgk?: boolean }> => {
     // Kiểu hình: theo đặc tả; đặc tả chưa yêu cầu thì theo kiểu AI đề xuất khi soạn (quy tắc hình của tổ)
     const kieu = c.yeuCauHinh?.kieu ?? kieuAI;
     if (!kieu || kieu === 'PHUONG_AN' || (c.hinh ?? []).some((h) => h.anh)) return {};
     const moTaVe = moTa || c.yeuCauHinh?.moTa || '';
+    // Bản đồ, lược đồ: AI không vẽ, thầy cắt từ SGK
+    if (laHinhBanDo({ kieu, moTa: moTaVe, deBai })) return { loi: LY_DO_KHONG_VE_BAN_DO, canSgk: true };
     const r = await goiJson<{ svg?: string; rong?: number; cao?: number }>('/api/de-kiem-tra/ve-hinh', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mon: maMon, deBai, luaChon, moTa: moTaVe, kieu }),
@@ -544,6 +551,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         try {
           const ve = await veHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
           if (ve.p) p = { ...p, ...ve.p };
+          else if (ve.canSgk) loi.push(`${nhanCau(c)}: câu cần lược đồ, bản đồ. AI không vẽ bản đồ; thầy cô bấm "Lấy hình từ SGK" ở câu này.`);
           else if (ve.loi) loi.push(`${nhanCau(c)}: đã soạn câu nhưng ${ve.loi.charAt(0).toLowerCase()}${ve.loi.slice(1)}. Câu vẫn dùng được, thầy cô dán hình vào bản Word sau khi xuất.`);
         } catch (e) { loi.push(`${nhanCau(c)}: đã soạn câu nhưng chưa vẽ được hình (${e instanceof Error ? e.message : String(e)}).`); }
       } else if (x.hinhDeXuat && !(c.hinh ?? []).some((h) => h.anh)) {
@@ -557,6 +565,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
           try {
             const ve = await veHinhTuDong(c, x.deBai, lc, hd.moTa, hd.kieu);
             if (ve.p) { p = { ...p, ...ve.p }; daVe = true; if (hd.can === 'HO_TRO') hoTro.push(c.khoa); }
+            else if (ve.canSgk && hd.can === 'BAT_BUOC') loi.push(`${nhanCau(c)}: câu cần lược đồ, bản đồ. AI không vẽ bản đồ; thầy cô bấm "Lấy hình từ SGK" ở câu này.`);
             else if (ve.loi && hd.can === 'BAT_BUOC') loi.push(`${nhanCau(c)}: câu cần hình nhưng ${ve.loi.charAt(0).toLowerCase()}${ve.loi.slice(1)}. Thầy cô vẽ lại hình ở câu này.`);
           } catch { /* chưa vẽ được: xử lí như không có hình */ }
         }
@@ -606,6 +615,18 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setThongBao(daSoan
       ? `AI đã soạn ${daSoan}/${ds.length} câu cùng đáp án và đã lưu bản nháp.${ds.length - daSoan ? ` Còn ${ds.length - daSoan} câu chưa soạn được (xem danh sách bên dưới).` : ''}${loi.length > ds.length - daSoan ? ' Có câu đã soạn nhưng chưa vẽ được hình (xem bên dưới).' : ''} ${soLech ? `Có ${soLech} câu cần xem lại (đánh dấu đỏ ở màn Xem đề).` : ''} Thầy cô xem lại cả đề, bấm "Sửa câu này" ở câu cần sửa, xem đúng rồi xuất Word.`
       : 'AI chưa soạn được câu nào. Xem lí do bên dưới.');
+  };
+
+  /** Chèn hình cắt từ SGK: thay hình AI vẽ đầu tiên (giữ đúng khung [Hình n]), không có thì thêm hình mới. */
+  const chenHinhSgk = (c: CauDe, h: HinhCau) => {
+    const ds = [...(c.hinh ?? [])];
+    const i = ds.findIndex((x) => !x.anh || laHinhAIVe(x));
+    const viTri = i >= 0 ? i : ds.length;
+    ds[viTri] = { ...h, chuThich: ds[viTri]?.chuThich ?? '' };
+    const so = viTri + 1;
+    const deBai = soKhungTrongDeBai(c.deBai).includes(so) ? c.deBai : chenKhungVaoDeBai(c.deBai, so);
+    suaCau(c.khoa, { hinh: ds, deBai });
+    setLayHinhSgk(null);
   };
 
   /** Xóa một hình đã có của câu (kèm dòng [Hình n] trong đề bài). */
@@ -977,6 +998,23 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                             </div>
                           ) : null)}
                         </div>
+                      )}
+
+                      {(c.hinh ?? []).some((h) => h.anh && laHinhAIVe(h) && laHinhBanDo({ moTa: h.moTa, deBai: c.deBai })) && (
+                        <div className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800">Lược đồ, bản đồ do AI vẽ không được dùng trong đề. Thầy cô bấm "Lấy hình từ SGK" để thay bằng lược đồ trong sách.</div>
+                      )}
+                      {layHinhSgk === c.khoa ? (
+                        <LayHinhTuSgk
+                          mon={maMon}
+                          trangSgk={dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa)?.trangSgk ?? ''}
+                          tuan={dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa)?.tuan ?? null}
+                          onXong={(h) => chenHinhSgk(c, h)}
+                          onDong={() => setLayHinhSgk(null)}
+                        />
+                      ) : (
+                        <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" onClick={() => setLayHinhSgk(c.khoa)}>
+                          <ImagePlus className="w-3.5 h-3.5" /> Lấy hình từ SGK
+                        </button>
                       )}
 
                       {c.dang === 'DS' ? (
