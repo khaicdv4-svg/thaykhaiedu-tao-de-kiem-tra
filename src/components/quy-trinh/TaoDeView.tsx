@@ -30,11 +30,13 @@ import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
 import { dangLamNhanh, dungLamNhanh } from '@/core/ho-so-de/lam-nhanh';
+import { soHinhHoTroToiDa } from '@/core/de/kien-thuc-to';
 import { ThanhLamNhanh } from '@/components/quy-trinh/ThanhLamNhanh';
 import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
   chuCaiDapAnTN,
+  khoaThuocPhanTV,
   tongDiemHuongDanCham,
   nhanLuaChonTheoLop,
   cauDaXong,
@@ -168,7 +170,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const [daSua, setDaSua] = useState(false);
   const deRef = useRef<DeKiemTra | null>(null);
   const [goiY, setGoiY] = useState<Record<string, { dang?: boolean; text?: string; canh?: string }>>({});
-  type KetQuaSach = { dang?: 'soan' | 'doi'; loi?: string; thieu?: string[]; trang?: string; soan?: { deBai: string; luaChon: string[]; dapAn: string; huongDanCham: string; khongDuCanCu: boolean; ghiChu: string; cacDe?: { deBai: string; huongDanCham: string }[]; moTaHinh?: string }; doi?: { trongPhamVi: string; khopSach: string; dapAnDung: string; chepNguyenSach: string; nhanXet: string[]; goiY: string } };
+  type KetQuaSach = { dang?: 'soan' | 'doi'; loi?: string; thieu?: string[]; trang?: string; soan?: { deBai: string; luaChon: string[]; dapAn: string; huongDanCham: string; khongDuCanCu: boolean; ghiChu: string; cacDe?: { deBai: string; huongDanCham: string }[]; moTaHinh?: string; hinhDeXuat?: { can: 'BAT_BUOC' | 'HO_TRO' | 'KHONG'; kieu: string; moTa: string } }; doi?: { trongPhamVi: string; khopSach: string; dapAnDung: string; chepNguyenSach: string; nhanXet: string[]; goiY: string } };
   const [sach, setSach] = useState<Record<string, KetQuaSach>>({});
   // Bài đọc Tiếng Việt chọn ở bước 1 (null: chưa chọn ở bước 1, đề giữ bài đang có)
   const [baiDocChon, setBaiDocChon] = useState<BaiDocChon | null>(null);
@@ -396,7 +398,8 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
 
   const dongDacTaCua = (c: CauDe) => {
     const d = dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa);
-    return { yNho: c.yNho, baiHoc: d?.baiHoc ?? '', trangSgk: d?.trangSgk ?? '', tuan: d?.tuan ?? null, yccd: c.yccd, dang: c.dang, hinhThuc: c.hinhThuc, muc: c.muc, diem: c.diem, yeuCauHinh: c.yeuCauHinh ? `${TEN_KIEU_HINH[c.yeuCauHinh.kieu]}${c.yeuCauHinh.moTa ? `: ${c.yeuCauHinh.moTa}` : ''}` : undefined, dangBai: d?.dangBai?.trim() || undefined, noiDung: d?.noiDung ?? null, tuanKiemTra: dacTaBan?.duLieu.tuan_kiem_tra ?? null };
+    const phanTV = maMon !== 'TIENG_VIET' ? null : khoaThuocPhanTV(c.khoa, 'docHieu') ? 'docHieu' : khoaThuocPhanTV(c.khoa, 'viet') ? 'viet' : null;
+    return { cau: c.cau, phanTV, yNho: c.yNho, baiHoc: d?.baiHoc ?? '', trangSgk: d?.trangSgk ?? '', tuan: d?.tuan ?? null, yccd: c.yccd, dang: c.dang, hinhThuc: c.hinhThuc, muc: c.muc, diem: c.diem, yeuCauHinh: c.yeuCauHinh ? `${TEN_KIEU_HINH[c.yeuCauHinh.kieu]}${c.yeuCauHinh.moTa ? `: ${c.yeuCauHinh.moTa}` : ''}` : undefined, dangBai: d?.dangBai?.trim() || undefined, noiDung: d?.noiDung ?? null, tuanKiemTra: dacTaBan?.duLieu.tuan_kiem_tra ?? null };
   };
   const dangBaiCua = (c: CauDe) => dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa)?.dangBai?.trim() || '';
   /** Ghi chú riêng của thầy ở đặc tả: AI luôn soạn theo (dạng bài gửi riêng ở dòng đặc tả). */
@@ -439,12 +442,14 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
    * Câu đặc tả yêu cầu hình: AI vẽ ngay theo mô tả AI soạn kèm đề bài, gắn vào khung [Hình 1].
    * Hình cho từng phương án A–D vẫn để thầy cô vẽ ở từng câu. Trả về lỗi (nếu có) để báo lại, không chặn việc soạn.
    */
-  const veHinhTuDong = async (c: CauDe, deBai: string, luaChon: string[], moTa: string): Promise<{ p?: Partial<NoiDungCau>; loi?: string }> => {
-    if (!c.yeuCauHinh || c.yeuCauHinh.kieu === 'PHUONG_AN' || (c.hinh ?? []).some((h) => h.anh)) return {};
-    const moTaVe = moTa || c.yeuCauHinh.moTa || '';
+  const veHinhTuDong = async (c: CauDe, deBai: string, luaChon: string[], moTa: string, kieuAI?: string): Promise<{ p?: Partial<NoiDungCau>; loi?: string }> => {
+    // Kiểu hình: theo đặc tả; đặc tả chưa yêu cầu thì theo kiểu AI đề xuất khi soạn (quy tắc hình của tổ)
+    const kieu = c.yeuCauHinh?.kieu ?? kieuAI;
+    if (!kieu || kieu === 'PHUONG_AN' || (c.hinh ?? []).some((h) => h.anh)) return {};
+    const moTaVe = moTa || c.yeuCauHinh?.moTa || '';
     const r = await goiJson<{ svg?: string; rong?: number; cao?: number }>('/api/de-kiem-tra/ve-hinh', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mon: maMon, deBai, luaChon, moTa: moTaVe, kieu: c.yeuCauHinh.kieu }),
+      body: JSON.stringify({ mon: maMon, deBai, luaChon, moTa: moTaVe, kieu }),
     });
     if (!r.ok || !r.j.svg) return { loi: r.j.error ?? 'AI chưa vẽ được hình' };
     const h = await svgSangHinh(r.j.svg, r.j.rong ?? 400, r.j.cao ?? 250, moTaVe);
@@ -468,6 +473,8 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const loi: string[] = [];
     let xong = 0;
     let soDaSoan = 0;
+    let soHoTro = (de.cau ?? []).filter((y) => (y.hinh ?? []).some((h) => h.anh) && !y.yeuCauHinh).length;
+    const hoTro: string[] = [];
     setTaoDeAI({ dang: true, xong: 0, tong: ds.length, loi: [] });
     const soanMot = async (c: CauDe) => {
       const docHieu = laCauDocHieu(c);
@@ -500,6 +507,24 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
           if (ve.p) p = { ...p, ...ve.p };
           else if (ve.loi) loi.push(`${nhanCau(c)}: đã soạn câu nhưng ${ve.loi.charAt(0).toLowerCase()}${ve.loi.slice(1)}. Câu vẫn dùng được, thầy cô dán hình vào bản Word sau khi xuất.`);
         } catch (e) { loi.push(`${nhanCau(c)}: đã soạn câu nhưng chưa vẽ được hình (${e instanceof Error ? e.message : String(e)}).`); }
+      } else if (x.hinhDeXuat && !(c.hinh ?? []).some((h) => h.anh)) {
+        // Đặc tả chưa yêu cầu hình: AI tự đề xuất theo quy tắc hình của tổ (skill đề kiểm tra). Hình bắt buộc luôn vẽ;
+        // hình hỗ trợ vẽ tối đa vài hình mỗi đề để giữ số trang
+        const hd = x.hinhDeXuat;
+        const duocVe = hd.can === 'BAT_BUOC' || soHoTro < soHinhHoTroToiDa(maMon);
+        if (duocVe && hd.can === 'HO_TRO') soHoTro++;
+        let daVe = false;
+        if (duocVe) {
+          try {
+            const ve = await veHinhTuDong(c, x.deBai, lc, hd.moTa, hd.kieu);
+            if (ve.p) { p = { ...p, ...ve.p }; daVe = true; if (hd.can === 'HO_TRO') hoTro.push(c.khoa); }
+            else if (ve.loi && hd.can === 'BAT_BUOC') loi.push(`${nhanCau(c)}: câu cần hình nhưng ${ve.loi.charAt(0).toLowerCase()}${ve.loi.slice(1)}. Thầy cô vẽ lại hình ở câu này.`);
+          } catch { /* chưa vẽ được: xử lí như không có hình */ }
+        }
+        // Không vẽ được hoặc không đủ chỗ: bỏ dòng [Hình 1] để đề không báo thiếu hình
+        if (!daVe && hd.can === 'HO_TRO' && p.deBai) p = { ...p, deBai: xoaKhungKhoiDeBai(p.deBai, 1) };
+      } else if (p.deBai && soKhungTrongDeBai(p.deBai).length && !(c.hinh ?? []).length && !c.yeuCauHinh) {
+        p = { ...p, deBai: xoaKhungKhoiDeBai(p.deBai, 1) };
       }
       deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === c.khoa ? { ...y, ...p } : y)) };
       suaCau(c.khoa, p);
@@ -515,6 +540,18 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         setTaoDeAI({ dang: true, xong, tong: ds.length, loi: [...loi] });
       }
     }));
+    // Đề vượt số trang của tổ (Khoa học, LS&ĐL, Công nghệ 2 trang; Toán 3 trang): bỏ bớt hình hỗ trợ, giữ số trang (skill: "thiếu chỗ thì bỏ hình")
+    if (maMon !== 'TIENG_VIET') {
+      for (const k of [...hoTro].reverse()) {
+        if (!uocLuongDanTrangDe(deTam).vuotTrang) break;
+        const cu = deTam.cau.find((y) => y.khoa === k);
+        if (!cu) continue;
+        const bo: Partial<NoiDungCau> = { hinh: [], deBai: xoaKhungKhoiDeBai(cu.deBai, 1) };
+        deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === k ? { ...y, ...bo } : y)) };
+        suaCau(k, bo);
+        loi.push(`${nhanCau(cu)}: đã bỏ hình minh hoạ để đề không vượt số trang quy định.`);
+      }
+    }
     setTaoDeAI({ dang: false, xong, tong: ds.length, loi });
     const daSoan = soDaSoan;
     if (daSoan > 0) await gui('BAN_NHAP', deTam);

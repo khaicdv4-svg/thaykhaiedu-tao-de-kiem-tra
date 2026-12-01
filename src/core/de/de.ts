@@ -656,7 +656,7 @@ function tachCacMucDiem(chinh: string): { doan: string; diem: number }[] {
   for (const c of tachNgoaiNgoac(chinh)) {
     const ms = [...c.matchAll(RE_SO_DIEM_KHONG_TOI_DA)]
       // "trừ 0,5 điểm" là điểm trừ, không phải điểm của một ý
-      .filter((m) => !/(trừ|bớt)\s*$/i.test(c.slice(0, m.index)))
+      .filter((m) => !/(trừ|bớt)(\s+chung)?\s*$/i.test(c.slice(0, m.index)))
       .map((m) => Number(m[1].replace(',', '.')))
       .filter((n) => Number.isFinite(n) && n >= 0);
     if (!ms.length) continue;

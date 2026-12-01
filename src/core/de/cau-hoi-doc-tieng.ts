@@ -8,6 +8,7 @@ Mỗi đoạn đọc: một câu hỏi ngắn hỏi về một chi tiết có ng
 Yêu cầu:
 - Câu hỏi ngắn, rõ, một ý; từ ngữ quen thuộc với học sinh miền Nam; không đánh đố.
 - Câu trả lời nằm trong đoạn đọc; đáp án ghi ngắn gọn, đúng chi tiết trong đoạn.
+- Học sinh trả lời được bằng một câu chép hoặc rút từ đoạn vừa đọc (đề mẫu của tổ); không hỏi suy luận, không hỏi ý kiến riêng.
 - Không hỏi về tên tác giả, nguồn.
 Chỉ trả về JSON dạng: [{"cauHoi":"...","traLoi":"..."}], đúng thứ tự và đúng số đoạn được gửi, không thêm chữ nào khác.`;
 

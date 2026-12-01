@@ -11,7 +11,7 @@ import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
 
 export const maxDuration = 120;
 
-interface Dong { yNho?: string[] | null; baiHoc?: string; trangSgk?: string; tuan?: number | null; yccd?: string; dang?: string | null; hinhThuc?: string; muc?: number; diem?: number; yeuCauHinh?: string; dangBai?: string; mach?: string; noiDung?: string | null; tuanKiemTra?: number | null }
+interface Dong { cau?: string | null; phanTV?: 'docHieu' | 'viet' | 'thanhTieng' | null; yNho?: string[] | null; baiHoc?: string; trangSgk?: string; tuan?: number | null; yccd?: string; dang?: string | null; hinhThuc?: string; muc?: number; diem?: number; yeuCauHinh?: string; dangBai?: string; mach?: string; noiDung?: string | null; tuanKiemTra?: number | null }
 
 /**
  * AI soạn một câu theo đúng bài, trang trong đặc tả, dựa trên chữ của các trang SGK (và SGV nếu có) trong Kho sách.
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
       viet = re ? await nguCanhBaiViet(b.mon, khoi, tuanDen, re) : { thamKhao: '', deSgk: [], nguon: [] };
     }
     if (!ngu.sgk.trim() && !baiDoc && !laVietTV) return NextResponse.json({ error: `Chưa có trang SGK làm căn cứ để soạn. ${ngu.thieu.filter((x) => !/không bắt buộc/.test(x)).join(' ')}`, thieu: ngu.thieu }, { status: 422 });
-    const noiDungGoc = loiNhacSoanCau({ tenMon: TEN_MON[b.mon], dang: d.dang ?? null, hinhThuc: d.hinhThuc ?? 'TL', muc: d.muc ?? 1, diem: d.diem ?? 0.5, yccd: d.yccd, baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', yeuCauHinh: d.yeuCauHinh, yNho: Array.isArray(d.yNho) ? d.yNho.slice(0, 8) : null, maMon: b.mon, ky: b.ky ?? null, tuan: typeof d.tuan === 'number' ? d.tuan : null, ghiChuThay: (b.ghiChu ?? '').slice(0, 500), dangBai: (d.dangBai ?? '').slice(0, 300), khoi }, ngu);
+    const noiDungGoc = loiNhacSoanCau({ tenMon: TEN_MON[b.mon], dang: d.dang ?? null, hinhThuc: d.hinhThuc ?? 'TL', muc: d.muc ?? 1, diem: d.diem ?? 0.5, yccd: d.yccd, baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', yeuCauHinh: d.yeuCauHinh, yNho: Array.isArray(d.yNho) ? d.yNho.slice(0, 8) : null, maMon: b.mon, ky: b.ky ?? null, tuan: typeof d.tuan === 'number' ? d.tuan : null, ghiChuThay: (b.ghiChu ?? '').slice(0, 500), dangBai: (d.dangBai ?? '').slice(0, 300), khoi, cau: typeof d.cau === 'string' ? d.cau.slice(0, 10) : null, phanTV: d.phanTV ?? (laVietTV ? 'viet' : baiDoc ? 'docHieu' : null) }, ngu);
     const chuongTrinh = await nguCanhChuongTrinhDe(b.mon, khoi, b.ky ?? null, typeof d.tuanKiemTra === 'number' ? d.tuanKiemTra : null);
     const noiDungGoc2 = chuongTrinh ? `${noiDungGoc}\n\n${chuongTrinh}` : noiDungGoc;
     const noiDung = viet

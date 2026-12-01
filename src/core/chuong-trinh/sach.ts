@@ -2,6 +2,7 @@
  * Kho sách giáo khoa (SGK) và sách giáo viên (SGV): tra đúng trang theo đặc tả, dựng lời nhắc cho AI soạn câu và đối chiếu.
  * Hàm thuần, không đọc ghi cơ sở dữ liệu. AI chỉ được dùng chữ của những trang tra được; không có thì nói thẳng là thiếu căn cứ.
  */
+import { docHinhDeXuat, kienThucToChoCau, type HinhDeXuat } from '@/core/de/kien-thuc-to';
 import { boNhanPhuongAn, chuanHoaPhanSo, DAN_AI_PHAN_SO } from '@/core/de/phan-so';
 import { quyTacTheoMon } from '@/core/de/quy-tac-soan-de';
 import { huongDanTheoDang } from '@/core/de/dang-bai';
@@ -132,8 +133,10 @@ Quy tắc bắt buộc:
 - Câu có nhiều ý a), b), c)…: soạn đủ số ý được yêu cầu, không bớt ý.
 - "huongDanCham" (câu tự luận) viết ngắn gọn theo cách tính điểm: điểm từng ý (mỗi điểm thành phần nhỏ nhất là 0,5 điểm; không chia 0,25 hay 0,3 hay 0,4 điểm); CỘNG CÁC ĐIỂM THÀNH PHẦN PHẢI BẰNG ĐÚNG SỐ ĐIỂM CỦA CÂU (câu 1 điểm: hai ý mỗi ý 0,5 điểm, hoặc một ý trọn 1 điểm; câu 2 điểm: bốn ý 0,5 điểm hoặc hai ý 1 điểm), ghi rõ số điểm sau mỗi ý, phần nào được bao nhiêu điểm, trường hợp đúng một phần. KHÔNG diễn giải từng bước tính (không viết kiểu "6 cộng 9 bằng 15, viết 5 nhớ 1"). ${DAN_AI_PHAN_SO}
 - Phương án viết thẳng nội dung, KHÔNG ghi sẵn chữ cái "A.", "B." ở đầu.
-- Chỉ trả về MỘT khối JSON, không lời dẫn: {"deBai": string, "luaChon": string[], "dapAn": string, "huongDanCham": string, "khongDuCanCu": boolean, "ghiChu": string}.
-  luaChon: 4 phương án (NLC) hoặc các ý (Đúng sai) hoặc [] cho dạng khác. huongDanCham: cách cho điểm từng ý (không diễn giải từng bước tính) cho câu tự luận, "" cho trắc nghiệm.`;
+- Theo đúng "VAI TRÒ CỦA CÂU TRONG KHUNG ĐỀ CỦA TỔ", "CÁCH VIẾT HƯỚNG DẪN CHẤM" và "HÌNH MINH HOẠ" nếu yêu cầu có ghi; đó là kinh nghiệm soạn đề đã được tổ trưởng duyệt.
+- Trước khi trả lời, tự giải lại câu vừa soạn: đáp án đúng, chỉ một phương án đúng, số liệu trong đề, hình và đáp án khớp nhau.
+- Chỉ trả về MỘT khối JSON, không lời dẫn: {"deBai": string, "luaChon": string[], "dapAn": string, "huongDanCham": string, "khongDuCanCu": boolean, "ghiChu": string, "hinh": {"can": "BAT_BUOC"|"HO_TRO"|"KHONG", "kieu": string, "moTa": string}}.
+  luaChon: 4 phương án (NLC) hoặc các ý (Đúng sai) hoặc [] cho dạng khác. huongDanCham: cách cho điểm từng ý (không diễn giải từng bước tính) cho câu tự luận, "" cho trắc nghiệm. hinh: chỉ ghi khi yêu cầu có mục HÌNH MINH HOẠ; không cần hình thì {"can": "KHONG"}.`;
 
 export const HE_THONG_DOI_CHIEU_SACH = `Bạn là giáo viên tiểu học Việt Nam kiểm tra MỘT câu của đề kiểm tra lớp 4 so với sách giáo khoa.
 Quy tắc bắt buộc:
@@ -156,6 +159,10 @@ export interface CauChoAI {
   tuan?: number | null;
   /** Khối lớp của đề; thiếu thì coi là khối 4 */
   khoi?: number;
+  /** Số câu trong đề ("7", "12"): để biết vai trò của câu trong khung đề của tổ */
+  cau?: string | null;
+  /** Tiếng Việt: câu thuộc phần đọc hiểu, viết hay đọc thành tiếng */
+  phanTV?: 'docHieu' | 'viet' | 'thanhTieng' | null;
 }
 
 /** Câu có từ hai ý trở lên: nhắc AI soạn đủ ý, chia điểm, ý ứng với YCCĐ nào. */
@@ -198,7 +205,7 @@ Yêu cầu cần đạt: ${c.yccd || '(chưa ghi)'}
 Bài: ${c.baiHoc || '(chưa ghi)'}${c.trangSgk ? `, ${c.trangSgk}` : ''}${moTaDangBai(c)}${moTaYNho(c)}${c.yeuCauHinh ? `\nCÂU NÀY BẮT BUỘC CÓ HÌNH (giáo viên yêu cầu ở đặc tả): ${c.yeuCauHinh}. Soạn đề bài gắn với hình: học sinh phải nhìn hình mới trả lời được (ví dụ "Trong hình dưới đây, …", "Quan sát hình vẽ, …"); đặt dòng "[Hình 1]" riêng ở chỗ hình nằm trong đề bài. Trả thêm trường "moTaHinh": mô tả thật cụ thể để vẽ hình (tên các điểm, đoạn, góc, số đo, vị trí, nhãn), khớp đúng đề bài và đáp án; hình không được để lộ đáp án.` : ''}${c.ghiChuThay ? `\nYÊU CẦU RIÊNG CỦA GIÁO VIÊN CHO CÂU NÀY (bắt buộc theo đúng dạng bài này; YCCĐ rộng hơn thì chỉ soạn phần khớp yêu cầu, không đổi sang dạng khác): ${c.ghiChuThay}` : ''}${c.deBai ? `\nĐề bài: ${c.deBai}` : ''}${lc}${c.dapAn ? `\nĐáp án của giáo viên: ${c.dapAn}` : ''}${c.huongDanCham ? `\nHướng dẫn chấm: ${c.huongDanCham}` : ''}
 
 QUY TẮC CỦA TỔ KHỐI ${khoi} (bắt buộc tuân theo):
-${quyTacTheoMon({ maMon: c.maMon, tenMon: c.tenMon, ky: c.ky, muc: c.muc, tuan: c.tuan, khoi })}`;
+${quyTacTheoMon({ maMon: c.maMon, tenMon: c.tenMon, ky: c.ky, muc: c.muc, tuan: c.tuan, khoi })}${(() => { const k = kienThucToChoCau({ maMon: c.maMon, ky: c.ky, cau: c.cau, muc: c.muc, hinhThuc: c.hinhThuc, dang: c.dang, diem: c.diem, yNho: c.yNho, khoi, phanTV: c.phanTV }, !!c.yeuCauHinh); return k ? `\n\n${k}` : ''; })()}`;
 }
 
 export function loiNhacSoanCau(c: CauChoAI, ngu: Pick<NguCanhSach, 'sgk' | 'sgv'>): string {
@@ -219,7 +226,7 @@ function layJson(t: string): Record<string, unknown> | null {
 const chu = (x: unknown) => (typeof x === 'string' ? chuanHoaPhanSo(x.replace(/\*\*/g, '')).trim() : '');
 const phuongAn = (x: unknown) => boNhanPhuongAn(chu(x));
 
-export interface CauAISoan { deBai: string; luaChon: string[]; dapAn: string; huongDanCham: string; khongDuCanCu: boolean; ghiChu: string; cacDe?: { deBai: string; huongDanCham: string }[]; moTaHinh?: string }
+export interface CauAISoan { deBai: string; luaChon: string[]; dapAn: string; huongDanCham: string; khongDuCanCu: boolean; ghiChu: string; cacDe?: { deBai: string; huongDanCham: string }[]; moTaHinh?: string; hinhDeXuat?: HinhDeXuat }
 export function docCauAISoan(traLoi: string): CauAISoan | null {
   const j = layJson(traLoi);
   if (!j) return null;
@@ -229,7 +236,7 @@ export function docCauAISoan(traLoi: string): CauAISoan | null {
   const cacDe = Array.isArray(j.cacDe)
     ? (j.cacDe as unknown[]).map((x) => (x && typeof x === 'object' ? x as Record<string, unknown> : {})).map((x) => ({ deBai: chu(x.deBai), huongDanCham: chu(x.huongDanCham) })).filter((x) => x.deBai).slice(0, 2)
     : [];
-  return { deBai, luaChon: Array.isArray(j.luaChon) ? j.luaChon.map(phuongAn) : [], dapAn: chu(j.dapAn), huongDanCham: chu(j.huongDanCham), khongDuCanCu: khong, ghiChu: chu(j.ghiChu), ...(cacDe.length ? { cacDe } : {}), ...(chu(j.moTaHinh) ? { moTaHinh: chu(j.moTaHinh) } : {}) };
+  return { deBai, luaChon: Array.isArray(j.luaChon) ? j.luaChon.map(phuongAn) : [], dapAn: chu(j.dapAn), huongDanCham: chu(j.huongDanCham), khongDuCanCu: khong, ghiChu: chu(j.ghiChu), ...(cacDe.length ? { cacDe } : {}), ...(chu(j.moTaHinh) ? { moTaHinh: chu(j.moTaHinh) } : {}), ...(docHinhDeXuat(j.hinh) ? { hinhDeXuat: docHinhDeXuat(j.hinh)! } : {}) };
 }
 
 export type KetLuan = 'co' | 'khong' | 'khong_du_can_cu';

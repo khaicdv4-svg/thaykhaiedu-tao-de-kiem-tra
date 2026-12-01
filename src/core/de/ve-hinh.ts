@@ -12,6 +12,9 @@ Quy tắc bắt buộc:
 - Số lượng đồ vật trong hình phải ĐÚNG như đề bài (đề nói 5 quả táo thì vẽ đúng 5 quả). Xếp thẳng hàng, đều đặn, không chồng lên nhau.
 - Lớp 1-2: hình rất đơn giản, to, rõ, đồ vật quen thuộc (quả, hoa, con vật, hình khối cơ bản) vẽ bằng các hình cơ bản.
 - Hình học: vẽ đúng số đo và tỉ lệ (góc vuông đúng 90°, góc tù lớn hơn 90°, góc nhọn bé hơn 90°, đoạn thẳng đúng độ dài tương đối).
+- Vẽ cho đẹp và dễ nhận ra (kinh nghiệm của tổ): đường cong mềm (tán cây hình đám mây, ngọn lửa hình giọt nước, góc bo tròn), có chi tiết đặc trưng để học sinh nhận ra đồ vật (nắp nồi, cán dao có đinh tán, quai xách, bánh xe có trục), mặt bàn hoặc mặt đất vẽ một đường kẻ có gạch chéo, mũi tên đầu đặc. Không vẽ nét thừa, chữ không bị cắt ở mép hình.
+- Sơ đồ (chuỗi thức ăn, quy trình): ô chữ nhật bo góc nối bằng mũi tên; chữ trong ô ngắn. Ô học sinh phải điền thì để trống hoặc ghi dấu chấm.
+- Hình kèm bài toán có số liệu (hình chữ nhật có kích thước, bảng giá, sơ đồ đoạn thẳng): ghi số đo ngay trên cạnh, hình gọn (rộng khoảng 240–320).
 - Hình phải kín khung: vẽ sát mép viewBox, chỉ chừa lề khoảng 8 đơn vị, không để khoảng trắng thừa phía trên hay hai bên.
 - Các hình cùng loại (các góc, các hình khối...) phải CÙNG cỡ: cạnh dài bằng nhau, cao bằng nhau, đặt trên cùng một đường đáy.
 - Cần nhiều hình (ví dụ 4 góc A, B, C, D): vẽ chung trong MỘT svg, xếp đều thành một hàng hoặc lưới, có nhãn dưới mỗi hình, khoảng cách đều nhau.
