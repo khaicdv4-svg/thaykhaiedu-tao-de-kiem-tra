@@ -35,6 +35,7 @@ import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
   chuCaiDapAnTN,
+  tongDiemHuongDanCham,
   nhanLuaChonTheoLop,
   cauDaXong,
   chenKhungVaoDeBai,
@@ -471,10 +472,19 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const soanMot = async (c: CauDe) => {
       const docHieu = laCauDocHieu(c);
       if (docHieu && !baiDoc?.noiDung?.trim()) { loi.push(`${nhanCau(c)}: chưa có bài đọc hiểu, chọn bài đọc trước.`); return; }
-      const r = await goiJson<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
+      const goiAI = (ghiChuThem?: string) => goiJson<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: ghiChuRieng(c), ...(docHieu ? { baiDoc } : {}) }),
+        body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: [ghiChuRieng(c), ghiChuThem].filter(Boolean).join('. ') || undefined, ...(docHieu ? { baiDoc } : {}) }),
       });
+      let r = await goiAI();
+      // Câu tự luận: hướng dẫn chấm AI chia điểm lệch điểm câu (chạy thử 01/12: Công nghệ 3/5 câu 1 điểm chỉ chia 0,5) thì nhờ AI soạn lại một lần
+      const tongHdc = (y: NonNullable<KetQuaSach['soan']> | undefined) => (y?.deBai && y.huongDanCham ? tongDiemHuongDanCham(y.deBai, y.huongDanCham, c.diem) : null);
+      const tLech = c.hinhThuc === 'TL' && c.dang !== 'VIET' ? tongHdc(r.j.cau) : null;
+      if (tLech !== null && Math.abs(tLech - c.diem) > 1e-9) {
+        const lai = await goiAI(`Hướng dẫn chấm phải chia đủ ${String(c.diem).replace('.', ',')} điểm (bản trước chỉ cộng được ${String(tLech).replace('.', ',')} điểm)`);
+        const t2 = tongHdc(lai.j.cau);
+        if (lai.ok && lai.j.cau?.deBai && (t2 === null || Math.abs(t2 - c.diem) < 1e-9)) r = lai;
+      }
       const x = r.j.cau;
       if (!r.ok || !x) { loi.push(`${nhanCau(c)}: ${r.j.error ?? 'AI chưa soạn được'}`); return; }
       if (x.khongDuCanCu || !x.deBai) { loi.push(`${nhanCau(c)}: ${x.ghiChu || 'sách chưa đủ căn cứ'}`); return; }

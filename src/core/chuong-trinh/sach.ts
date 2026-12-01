@@ -130,7 +130,7 @@ Quy tắc bắt buộc:
 - Sách giáo viên ("SGV") nếu có chỉ để tham khảo cách hiểu bài và gợi ý đáp án; không chép lời giải của sách.
 - Toán: tính lại đáp án thật cẩn thận; "dapAn" ghi kết quả từng ý (ví dụ: a) 29 475; b) 434 382). Không dùng định dạng Markdown.
 - Câu có nhiều ý a), b), c)…: soạn đủ số ý được yêu cầu, không bớt ý.
-- "huongDanCham" (câu tự luận) viết ngắn gọn theo cách tính điểm: điểm từng ý (mỗi điểm thành phần nhỏ nhất là 0,5 điểm; không chia 0,25 hay 0,3 hay 0,4 điểm), phần nào được bao nhiêu điểm, trường hợp đúng một phần. KHÔNG diễn giải từng bước tính (không viết kiểu "6 cộng 9 bằng 15, viết 5 nhớ 1"). ${DAN_AI_PHAN_SO}
+- "huongDanCham" (câu tự luận) viết ngắn gọn theo cách tính điểm: điểm từng ý (mỗi điểm thành phần nhỏ nhất là 0,5 điểm; không chia 0,25 hay 0,3 hay 0,4 điểm); CỘNG CÁC ĐIỂM THÀNH PHẦN PHẢI BẰNG ĐÚNG SỐ ĐIỂM CỦA CÂU (câu 1 điểm: hai ý mỗi ý 0,5 điểm, hoặc một ý trọn 1 điểm; câu 2 điểm: bốn ý 0,5 điểm hoặc hai ý 1 điểm), ghi rõ số điểm sau mỗi ý, phần nào được bao nhiêu điểm, trường hợp đúng một phần. KHÔNG diễn giải từng bước tính (không viết kiểu "6 cộng 9 bằng 15, viết 5 nhớ 1"). ${DAN_AI_PHAN_SO}
 - Phương án viết thẳng nội dung, KHÔNG ghi sẵn chữ cái "A.", "B." ở đầu.
 - Chỉ trả về MỘT khối JSON, không lời dẫn: {"deBai": string, "luaChon": string[], "dapAn": string, "huongDanCham": string, "khongDuCanCu": boolean, "ghiChu": string}.
   luaChon: 4 phương án (NLC) hoặc các ý (Đúng sai) hoặc [] cho dạng khác. huongDanCham: cách cho điểm từng ý (không diễn giải từng bước tính) cho câu tự luận, "" cho trắc nghiệm.`;

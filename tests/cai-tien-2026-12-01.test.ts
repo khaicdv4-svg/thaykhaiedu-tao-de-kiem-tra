@@ -72,3 +72,14 @@ describe('Cờ tạo đề nhanh', () => {
     expect(docCoTuChuoi('rác', now)).toBeNull();
   });
 });
+
+describe('Nhận ra đề bài có hình, bảng đi kèm', () => {
+  it('"mô hình", "địa hình" không tính là hình đi kèm', async () => {
+    const { nhacHinhHoacBang } = await import('@/core/de/de');
+    expect(nhacHinhHoacBang('Chi tiết nào thuộc bộ lắp ghép mô hình kĩ thuật?')).toBe(false);
+    expect(nhacHinhHoacBang('Địa hình vùng Tây Nguyên có đặc điểm gì?')).toBe(false);
+    expect(nhacHinhHoacBang('Quan sát hình dưới đây và cho biết...')).toBe(true);
+    expect(nhacHinhHoacBang('Dựa vào bảng số liệu, em hãy...')).toBe(true);
+    expect(nhacHinhHoacBang('Quan sát lược đồ, em hãy...')).toBe(true);
+  });
+});

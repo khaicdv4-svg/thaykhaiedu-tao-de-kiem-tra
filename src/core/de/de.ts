@@ -893,7 +893,7 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
   }
 
   for (const c of xepDongTheoCau(de.cau)) {
-    if (/hình|bảng|biểu đồ|sơ đồ/i.test(c.deBai) && !c.ghiChuHinh.trim() && !(c.hinh ?? []).length) {
+    if (nhacHinhHoacBang(c.deBai) && !c.ghiChuHinh.trim() && !(c.hinh ?? []).length) {
       canhBao.push(`${nhanCau(c)}: đề bài nhắc đến hình hoặc bảng nhưng chưa ghi mô tả để dàn trang.`);
     }
   }
@@ -907,6 +907,15 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
   if (cbDapAn) canhBao.push(cbDapAn);
 
   return { hopLe: loi.length === 0, loi, canhBao };
+}
+
+/**
+ * Đề bài có nhắc tới hình, bảng đi kèm không. "mô hình" (Công nghệ: mô hình bập bênh, rô-bốt), "hình thức",
+ * "hình dạng" không tính. (Sửa 01/12/2026: chạy thử Công nghệ báo nhầm 5 câu.)
+ */
+export function nhacHinhHoacBang(deBai: string): boolean {
+  const t = deBai.normalize('NFC').toLowerCase().replace(/mô hình|hình thức|hình dạng|hình ảnh trong đầu|địa hình|hình thành/g, ' ');
+  return /(^|[^\p{L}])(hình|bảng|biểu đồ|sơ đồ|lược đồ|bản đồ)(?![\p{L}])/u.test(t);
 }
 
 /**
