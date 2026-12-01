@@ -37,7 +37,7 @@ import {
   WidthType,
 } from 'docx';
 import { TEN_KIEU_HINH } from '@/core/dac-ta/dac-ta';
-import { NHAN_LUA_CHON, chiSoHinhChuaGan, dapAnHienThi, gomNhomTracNghiem, laBaiToanLoiVan, laDienChoCham, laPhanCauTach, moRongChoCham, nhanCau, soDongToiThieu, soDongTraLoi, tachDeBaiTheoKhung, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
+import { NHAN_LUA_CHON, chiSoHinhChuaGan, chuCaiDapAnTN, dapAnHienThi, gomNhomTracNghiem, laBaiToanLoiVan, laDienChoCham, laPhanCauTach, moRongChoCham, nhanCau, soDongToiThieu, soDongTraLoi, tachDeBaiTheoKhung, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
 import type { DacTa } from '@/core/dac-ta/dac-ta';
 import { tachPhanSo } from '@/core/de/phan-so';
 
@@ -750,7 +750,7 @@ function bangDapAnTN(cauTN: CauDe[], hienDiem = false): Table {
     cantSplit: true,
     children: [
       oDapAn('Đáp án', w[0], true),
-      ...cauTN.map((c, i) => oDapAn(c.dang !== 'DS' && /^[A-D]$/i.test(c.dapAn.trim()) ? c.dapAn.trim().toUpperCase() : dapAnHienThi(c).trim(), w[i + 1])),
+      ...cauTN.map((c, i) => oDapAn(chuCaiDapAnTN(c) ?? dapAnHienThi(c).trim(), w[i + 1])),
     ],
   });
   const rows = [hangCau, hangDapAn];

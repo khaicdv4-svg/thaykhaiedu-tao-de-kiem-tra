@@ -10,7 +10,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, CheckCircle2, CircleDashed, FilePlus2, Loader2, TriangleAlert } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CircleDashed, FilePlus2, Loader2, TriangleAlert, Zap } from 'lucide-react';
+import { datLamNhanh, dungLamNhanh, type BuocLamNhanh } from '@/core/ho-so-de/lam-nhanh';
 import { TienTrinh5Buoc } from '@/components/ui/TienTrinh5Buoc';
 import { chonHopLe, kyTheoMon, monTheoKhoi, tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
 import { duongDanTV } from '@/components/quy-trinh/nhung';
@@ -143,6 +144,15 @@ export default function TestBuilderPage() {
     }
   };
 
+  /** Tạo đề nhanh: app tự đi tiếp từ bước đang dở tới khi AI soạn xong đề, gặp chỗ cần quyết thì dừng lại báo. */
+  const taoNhanh = () => {
+    const tu: BuocLamNhanh = dangDo.so === 2 ? 'MA_TRAN' : dangDo.so === 3 ? 'DAC_TA' : 'TAO_DE';
+    dungLamNhanh(maMon, ky);
+    datLamNhanh(maMon, ky, tu);
+    router.push(tu === 'MA_TRAN' ? `/matrices?${q}` : tu === 'DAC_TA' ? `/dac-ta?${q}` : `/tao-de?${q}`);
+  };
+  const choTaoNhanh = maMon !== 'TIENG_VIET' && cachLap === 'MA_TRAN_CHUNG' && !(tt?.de && tt.de.trangThai !== 'BAN_NHAP' && dangDo.so === 4);
+
   return (
     <div className="space-y-4 max-w-4xl mx-auto pb-8">
       <TienTrinh5Buoc buocHienTai={1} choBam />
@@ -209,6 +219,12 @@ export default function TestBuilderPage() {
               </li>
             ))}
           </ul>
+        )}
+        {tt && !tt.loi && choTaoNhanh && (
+          <button type="button" onClick={taoNhanh} className="w-full text-left rounded-xl border-2 border-violet-600 bg-gradient-to-r from-violet-600 to-indigo-600 p-4 text-white hover:from-violet-700 hover:to-indigo-700">
+            <div className="flex items-center gap-2 text-base font-semibold"><Zap className="w-5 h-5" /> Tạo đề nhanh{daCoGi ? ` (đi tiếp từ Bước ${dangDo.so})` : ''}</div>
+            <div className="text-sm text-violet-100 mt-1">App tự gợi ý YCCĐ cho ma trận riêng, lập bản đặc tả theo PPCT, AI soạn cả đề rồi mở bản xem trước. Chỗ nào cần thầy cô quyết thì app dừng lại báo. Xem đề xong vẫn sửa được từng bước như thường.</div>
+          </button>
         )}
         {tt && !tt.loi && (
           <div className="pt-2 grid gap-3 sm:grid-cols-2">

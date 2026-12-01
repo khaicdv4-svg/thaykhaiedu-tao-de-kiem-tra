@@ -376,17 +376,42 @@ export function tachYTrongDeBai(deBai: string): DeBaiNhieuY | null {
   return { dau, y, datTinh: /đặt tính/i.test(dau) };
 }
 
+const THU_TU_PA: Record<string, number> = { 'nhất': 0, 'một': 0, 'hai': 1, 'ba': 2, 'tư': 3, 'bốn': 3 };
+
+/**
+ * Chữ cái đáp án của câu trắc nghiệm chọn phương án (NLC, hoặc TN chưa ghi dạng mà có phương án).
+ * Nhận cả kiểu AI hay ghi: "C", "C. 800 000", nội dung phương án, "… (phương án thứ hai)".
+ * Không xác định được thì trả null. (Thêm 01/12/2026 sau khi chạy thử đề thật.)
+ */
+export function chuCaiDapAnTN(c: Pick<CauDe, 'dapAn' | 'luaChon' | 'dang' | 'hinhThuc'>): string | null {
+  if (c.dang === 'DS' || !(c.dang === 'NLC' || (c.hinhThuc === 'TN' && !c.dang))) return null;
+  const pa = c.luaChon;
+  if (!pa.some((x) => x.trim())) return null;
+  const goc = (c.dapAn ?? '').normalize('NFC').trim();
+  if (!goc) return null;
+  const chu = (i: number) => (i >= 0 && i < pa.length && i < NHAN_LUA_CHON.length ? NHAN_LUA_CHON[i] : null);
+  const m1 = goc.match(/^([A-D])(?:$|[.):\s])/i);
+  if (m1) return chu(NHAN_LUA_CHON.indexOf(m1[1].toUpperCase() as (typeof NHAN_LUA_CHON)[number]));
+  const m2 = goc.toLowerCase().match(/phương án (?:thứ )?(nhất|một|hai|ba|tư|bốn)\b/);
+  if (m2) return chu(THU_TU_PA[m2[1]]);
+  const gon = (x: string) => x.normalize('NFC').toLowerCase().replace(/\([^)]*phương án[^)]*\)/g, '').replace(/\s+/g, ' ').replace(/[.。]$/, '').trim();
+  const g = gon(goc);
+  let i = pa.findIndex((x) => x.trim() && gon(x) === g);
+  if (i < 0) {
+    const gan = pa.map((x, k) => ({ k, x: gon(x) })).filter((o) => o.x.length > 3 && (g.includes(o.x) || o.x.includes(g)));
+    if (gan.length === 1) i = gan[0].k;
+  }
+  return chu(i);
+}
+
 /** Đáp án viết ra để in: NLC kèm nội dung phương án, Đúng/Sai theo từng ý. */
 export function dapAnHienThi(c: CauDe): string {
   const coPA = c.luaChon.some((x) => x.trim());
   if (c.dang === 'NLC' || (c.hinhThuc === 'TN' && c.dang !== 'DS' && coPA)) {
     // Đáp án trắc nghiệm luôn ghi "chữ cái. nội dung", kể cả khi đáp án lưu là nội dung phương án
     const goc = c.dapAn.trim();
-    const n = goc.toUpperCase();
-    let i = (NHAN_LUA_CHON as readonly string[]).indexOf(n);
-    if (i < 0 && /^[A-D]\.\s*\S/i.test(goc)) return goc;
-    const gon = (x: string) => x.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[.。]$/, '').trim();
-    if (i < 0) i = c.luaChon.findIndex((x) => x.trim() && gon(x) === gon(goc));
+    const chuCai = chuCaiDapAnTN(c);
+    const i = chuCai ? (NHAN_LUA_CHON as readonly string[]).indexOf(chuCai) : -1;
     if (i < 0) return goc;
     return c.luaChon[i]?.trim() ? `${NHAN_LUA_CHON[i]}. ${c.luaChon[i]}` : NHAN_LUA_CHON[i];
   }
@@ -507,6 +532,8 @@ function kiemDinhMotCau(c: CauDe, lop?: number | null): string[] {
     if (!nhan.includes(c.dapAn.trim().toUpperCase())) {
       loi.push(`${t}: đáp án phải là ${nhan.slice(0, -1).join(', ')} hoặc ${nhan[nhan.length - 1]}.`);
     }
+  } else if (c.hinhThuc === 'TN' && !c.dang && c.luaChon.some((x) => x.trim()) && c.dapAn.trim() && !chuCaiDapAnTN(c)) {
+    loi.push(`${t}: đáp án "${c.dapAn.trim().slice(0, 40)}" chưa khớp phương án nào. Ghi chữ cái A, B, C hoặc D.`);
   } else if (c.dang === 'DS') {
     const soY = c.yNho?.length ?? c.luaChon.length;
     if (c.luaChon.length !== soY || c.luaChon.some((x) => !x.trim())) loi.push(`${t}: cần nội dung đủ ${soY} ý để chọn Đúng/Sai.`);
@@ -876,7 +903,28 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
     canhBao.push(`${chieu}: ${cb.tomTat}`);
   }
 
+  const cbDapAn = canhBaoPhanBoDapAn(de.cau);
+  if (cbDapAn) canhBao.push(cbDapAn);
+
   return { hopLe: loi.length === 0, loi, canhBao };
+}
+
+/**
+ * Đáp án trắc nghiệm dồn vào một chữ cái (3 câu liền cùng chữ, hoặc một chữ quá nửa số câu):
+ * học sinh dễ đoán. Chỉ cảnh báo, gợi ý đảo phương án. (Thêm 01/12/2026: đề Công nghệ chạy thử có 3 câu liền đáp án A.)
+ */
+export function canhBaoPhanBoDapAn(cau: Pick<CauDe, 'cau' | 'dapAn' | 'luaChon' | 'dang' | 'hinhThuc'>[]): string | null {
+  const ds = xepDongTheoCau(cau.map((c) => ({ ...c }))).map((c) => ({ cau: c.cau, chu: chuCaiDapAnTN(c) })).filter((x): x is { cau: string; chu: string } => !!x.chu);
+  if (ds.length < 4) return null;
+  let dai = 1;
+  for (let i = 1; i < ds.length; i++) {
+    dai = ds[i].chu === ds[i - 1].chu ? dai + 1 : 1;
+    if (dai >= 3) return `Đáp án trắc nghiệm Câu ${ds[i - 2].cau}, ${ds[i - 1].cau}, ${ds[i].cau} cùng là ${ds[i].chu}: nên đảo thứ tự phương án để học sinh khó đoán.`;
+  }
+  const dem = new Map<string, number>();
+  for (const x of ds) dem.set(x.chu, (dem.get(x.chu) ?? 0) + 1);
+  for (const [chu, n] of dem) if (n > ds.length / 2) return `Đáp án trắc nghiệm có ${n}/${ds.length} câu là ${chu}: nên đảo thứ tự phương án cho đều hơn.`;
+  return null;
 }
 
 /**

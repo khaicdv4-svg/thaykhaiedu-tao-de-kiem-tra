@@ -439,6 +439,47 @@ export function ganSanYccdDuyNhat(mtc: MaTranChung, mtr: MaTranRieng, laKhungDun
   return them.length ? { ...mtr, cau_hoi: [...mtr.cau_hoi, ...them] } : mtr;
 }
 
+/**
+ * Gợi ý YCCĐ cho mọi câu còn trống (cải tiến 01/12/2026): giáo viên không phải chọn tay từng câu nữa.
+ * Chỉ chọn trong danh sách YCCĐ của chính dòng chứa câu (ma trận chung của tổ), không bịa.
+ * Rải đều: câu sau ưu tiên YCCĐ chưa câu nào dùng, để các YCCĐ của một mạch đều có câu
+ * (đúng quy tắc "một câu – một YCCĐ" mà bước Đặc tả kiểm tra). Câu đã chọn giữ nguyên.
+ * Không áp cho bài viết và khi YCCĐ lấy từ Kho chương trình (trừ khung dựng từ chương trình).
+ */
+/**
+ * Một dòng chữ là mảnh bị ngắt từ YCCĐ phía trước (ô Word/Excel xuống hàng giữa chừng):
+ * mở đầu bằng chữ thường hoặc dấu ) , ; . Ví dụ "thông dụng", "liệu)".
+ */
+export function laManhYccd(s: string): boolean {
+  const c = s.trim().normalize('NFC').charAt(0);
+  if (!c) return false;
+  if (/[),;.]/.test(c)) return true;
+  return c !== c.toUpperCase() && c === c.toLowerCase();
+}
+
+export function goiYYccdChoCauTrong(mtc: MaTranChung, mtr: MaTranRieng, laKhungDung = false): { mtr: MaTranRieng; soCau: number } {
+  if (mtr.nguon_yccd === 'CHUONG_TRINH' && !laKhungDung) return { mtr, soCau: 0 };
+  const cauList = danhSachCau(apDungSuaCau(mtc, mtr.sua_cau), mtr.lua_chon_da_dung);
+  const daCo = new Set(mtr.cau_hoi.filter((c) => c.yccd?.trim()).map((c) => c.khoa));
+  const soLanDung = new Map<string, number>();
+  for (const c of mtr.cau_hoi) for (const y of yccdCuaCauRieng(c)) soLanDung.set(y, (soLanDung.get(y) ?? 0) + 1);
+  const them: CauHoiMaTranRieng[] = [];
+  for (const c of cauList) {
+    // Bỏ qua mảnh YCCĐ bị ngắt dòng khi đọc file cũ (như "thông dụng"): không gợi ý mảnh vỡ
+    const dsYccd = c.dong.yccd.filter((y) => y.trim() && !laManhYccd(y));
+    if (daCo.has(c.khoa) || laCauBaiViet(c) || !dsYccd.length) continue;
+    // YCCĐ dùng ít lần nhất; bằng nhau thì lấy theo thứ tự trong ma trận (thường là thứ tự bài dạy)
+    let chon = dsYccd[0];
+    for (const y of dsYccd) if ((soLanDung.get(y) ?? 0) < (soLanDung.get(chon) ?? 0)) chon = y;
+    soLanDung.set(chon, (soLanDung.get(chon) ?? 0) + 1);
+    them.push({ khoa: c.khoa, yccd: chon });
+    daCo.add(c.khoa);
+  }
+  if (!them.length) return { mtr, soCau: 0 };
+  const boTrong = mtr.cau_hoi.filter((c) => c.yccd?.trim());
+  return { mtr: { ...mtr, cau_hoi: [...boTrong, ...them] }, soCau: them.length };
+}
+
 export function taoMaTranRiengRong(mtc: MaTranChung): MaTranRieng {
   return {
     loai: 'MA_TRAN_RIENG',

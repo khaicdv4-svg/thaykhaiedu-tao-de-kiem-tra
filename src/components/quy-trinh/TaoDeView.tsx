@@ -29,9 +29,12 @@ import { ThanhHoSoDe, nutCheDo } from '@/components/ui/ThanhHoSoDe';
 import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
+import { dangLamNhanh, dungLamNhanh } from '@/core/ho-so-de/lam-nhanh';
+import { ThanhLamNhanh } from '@/components/quy-trinh/ThanhLamNhanh';
 import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
+  chuCaiDapAnTN,
   nhanLuaChonTheoLop,
   cauDaXong,
   chenKhungVaoDeBai,
@@ -133,6 +136,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const [sanSang, setSanSang] = useState(false);
   const lanNap = useRef(0);
   const [dangTai, setDangTai] = useState(false);
+  const [napXong, setNapXong] = useState(false);
   const [loiTai, setLoiTai] = useState<string | null>(null);
   const [dacTaBan, setDacTaBan] = useState<BanDacTaApi | null>(null); // đặc tả đã xác nhận mới nhất
   const [de, setDe] = useState<DeKiemTra | null>(null);
@@ -185,6 +189,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
 
   const nap = useCallback(async () => {
     setDangTai(true);
+    setNapXong(false);
     setLoiTai(null);
     setThongBao(null);
     setKetQua(null);
@@ -203,14 +208,14 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     ]);
     if (toi !== lanNap.current) return;
     if (bdc.ok && !bdc.j.tuDe && baiDocChonCoGi(bdc.j.baiDoc)) setBaiDocChon(bdc.j.baiDoc);
-    if (!dt.ok) { setLoiTai(dt.j.error ?? 'Không đọc được bản đặc tả.'); setDangTai(false); return; }
+    if (!dt.ok) { setLoiTai(dt.j.error ?? 'Không đọc được bản đặc tả.'); setDangTai(false); setNapXong(true); return; }
     const moiNhat = dt.j.moiNhat;
     setDacTaBan(moiNhat);
-    if (!moiNhat) { setDangTai(false); return; }
+    if (!moiNhat) { setDangTai(false); setNapXong(true); return; }
     // Bản nháp đặc tả đang sửa dở hoặc còn lỗi: phải lưu xong ở bước 3 rồi mới tạo đề, tránh soạn đề theo bản cũ
     const nhapDt = dt.j.banNhap;
-    if (nhapDt && nhapDt.trangThai && nhapDt.trangThai !== 'DA_XAC_NHAN') { setDacTaDangSua(nhapDt.trangThai); setDangTai(false); return; }
-    if (!d.ok) { setLoiTai(d.j.error ?? 'Không đọc được đề kiểm tra.'); setDangTai(false); return; }
+    if (nhapDt && nhapDt.trangThai && nhapDt.trangThai !== 'DA_XAC_NHAN') { setDacTaDangSua(nhapDt.trangThai); setDangTai(false); setNapXong(true); return; }
+    if (!d.ok) { setLoiTai(d.j.error ?? 'Không đọc được đề kiểm tra.'); setDangTai(false); setNapXong(true); return; }
     const ban = d.j.de;
     setDeId(ban?.id ?? null);
     if (ban) {
@@ -236,7 +241,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       else if (ban.duLieu.cau.length && ban.duLieu.cau.every((c) => c.deBai.trim()) && !cauTrenDiaChi()) setCheDo('xem');
       if (d.j.dacTaDaCat || ban.phienBanDacTa < (moiNhat.phienBan ?? 0) || ban.dacTaId !== moiNhat.id) setDaSua(true);
     } else setTrangThai('BAN_NHAP');
-    setDangTai(false);
+    setDangTai(false); setNapXong(true);
   }, [maMon, ky]);
 
   useEffect(() => { if (sanSang) void nap(); }, [nap, sanSang]);
@@ -475,7 +480,10 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       if (x.khongDuCanCu || !x.deBai) { loi.push(`${nhanCau(c)}: ${x.ghiChu || 'sách chưa đủ căn cứ'}`); return; }
       const lc = [...x.luaChon];
       while (lc.length < c.luaChon.length) lc.push('');
-      let p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: x.dapAn || c.dapAn, ...(x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
+      // Trắc nghiệm: AI hay ghi đáp án bằng nội dung phương án hoặc "… (phương án thứ hai)"; đổi về chữ cái A–D
+      const dapAnAI = x.dapAn || c.dapAn;
+      const chuCai = chuCaiDapAnTN({ dapAn: dapAnAI, luaChon: lc.length ? lc : c.luaChon, dang: c.dang, hinhThuc: c.hinhThuc });
+      let p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: chuCai ?? dapAnAI, ...(x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
       if (c.yeuCauHinh) {
         try {
           const ve = await veHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
@@ -601,6 +609,24 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   // Thanh công cụ gọn: chế độ Soạn/Xem, tiến độ, làm lại, xóa nháp
   // Đếm theo câu: Câu 8 (a) và Câu 8 (b, c, d) là một câu
   const conTrong = de ? demCauConTrong(de.cau.filter((c) => trongPhan(c.khoa))) : 0;
+  // Tạo đề nhanh: khung đề dựng xong thì AI soạn ngay các câu còn trống, xong mở Xem đề
+  const [lamNhanh, setLamNhanh] = useState(false);
+  const daChayNhanh = useRef(false);
+  useEffect(() => { setLamNhanh(!nhung && sanSang && dangLamNhanh(maMon, ky, 'TAO_DE')); }, [nhung, sanSang, maMon, ky]);
+  const dungNhanh = (lyDo?: string) => {
+    dungLamNhanh(maMon, ky);
+    setLamNhanh(false);
+    if (lyDo) setThongBao(lyDo);
+  };
+  useEffect(() => {
+    if (!lamNhanh || daChayNhanh.current || !napXong || dangTai) return;
+    if (loiTai || dacTaDangSua || !dacTaBan) { daChayNhanh.current = true; dungNhanh(`Tạo đề nhanh dừng ở bước Tạo đề: ${loiTai ?? (dacTaDangSua ? 'bản đặc tả đang sửa dở, chưa lưu.' : 'chưa có bản đặc tả đã lưu.')}`); return; }
+    if (!de) return; // chờ app dựng khung đề
+    daChayNhanh.current = true;
+    if (!conTrong) { dungNhanh(); setCheDo('xem'); return; }
+    void taoDeBangAI().finally(() => dungLamNhanh(maMon, ky)).then(() => setLamNhanh(false));
+  }, [lamNhanh, napXong, dangTai, loiTai, dacTaDangSua, dacTaBan, de, conTrong]);
+
   const thanhCongCu = de ? (<>
     {!nhung && <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Thanh hành động tạo đề">
       <button type="button" onClick={() => { setCheDo('soan'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`${nutCheDo(cheDo === 'soan')} whitespace-nowrap shrink-0`}>
@@ -663,6 +689,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   return (
     <div className="space-y-4 max-w-6xl mx-auto pb-8">
       {!nhung && <TienTrinh5Buoc buocHienTai={4} daXong={[1, 2, 3]} choBam />}
+      {lamNhanh && <ThanhLamNhanh buoc="TAO_DE" viec={taoDeAI?.dang ? `AI đang soạn ${taoDeAI.xong}/${taoDeAI.tong} câu (3 câu cùng lúc)…` : 'Đang dựng khung đề từ bản đặc tả…'} onDung={() => dungNhanh()} />}
 
       {!nhung && <ThanhHoSoDe mon={maMon} ky={ky} ghiChu={dacTaBan?.phienBan ? `Đặc tả phiên bản ${dacTaBan.phienBan}` : undefined} dangTai={dangTai} trangThai={de ? nhan : null}>
         {de && dacTaBan ? thanhCongCu : null}

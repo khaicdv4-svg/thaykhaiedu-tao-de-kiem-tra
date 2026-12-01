@@ -351,3 +351,16 @@ describe('Đối chiếu hàng Tổng', () => {
     expect(kq.canhBao.filter((c) => c.includes('Hàng Tổng'))).toEqual([]);
   });
 });
+
+describe('Nối YCCĐ bị ngắt dòng (01/12/2026)', () => {
+  it('dòng chữ thường không gạch đầu dòng nối vào YCCĐ trước', () => {
+    expect(tachYccd('- Nghĩa của một số yếu tố Hán Việt\nthông dụng\n- Vốn từ theo chủ điểm').yccd).toEqual(['Nghĩa của một số yếu tố Hán Việt thông dụng', 'Vốn từ theo chủ điểm']);
+    expect(tachYccd('Dấu ngoặc kép: công dụng (đánh dấu tên tác phẩm, tài\nliệu)\nTrạng ngữ của câu: đặc điểm và\nchức năng').yccd).toEqual(['Dấu ngoặc kép: công dụng (đánh dấu tên tác phẩm, tài liệu)', 'Trạng ngữ của câu: đặc điểm và chức năng']);
+  });
+  it('gạch đầu dòng đặt nhầm giữa câu (YCCĐ trước chưa hết câu) cũng nối lại', () => {
+    expect(tachYccd('- Nêu được ví dụ về các thức ăn cung cấp các chất dinh\n- dưỡng ở mức độ khác nhau.\n- Kể được tên các nhóm chất.').yccd).toEqual(['Nêu được ví dụ về các thức ăn cung cấp các chất dinh dưỡng ở mức độ khác nhau.', 'Kể được tên các nhóm chất.']);
+  });
+  it('YCCĐ viết hoa đầu câu giữ nguyên là YCCĐ riêng', () => {
+    expect(tachYccd('- Đọc, viết được phân số\n- Đọc được số đo').yccd).toHaveLength(2);
+  });
+});

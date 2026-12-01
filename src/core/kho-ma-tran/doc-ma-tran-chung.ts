@@ -15,7 +15,8 @@
  * kết quả vẫn qua kiemDinhMaTranChung và bước xem trước, xác nhận như cũ.
  */
 
-import { danhKhoaCauTach } from '@/core/matrix/matrix-template';
+import { danhKhoaCauTach, laManhYccd } from '@/core/matrix/matrix-template';
+export { laManhYccd };
 import type { KhoiVanBan, OBang } from '@/core/utils/docx-bang';
 import type {
   BaiKiemTraMaTran,
@@ -173,11 +174,23 @@ export function tachYccd(s: string): { yccd: string[]; nhan?: string } {
     }
     const mGach = d.match(/^(?:[-–—•]\s*)+(.*)$/);
     if (mGach) {
-      if (mGach[1].trim()) yccd.push(mGach[1].trim());
+      const t = mGach[1].trim();
+      // "- dưỡng và năng lượng…" sau "…các chất dinh": gạch đầu dòng đặt nhầm giữa câu, nối vào YCCĐ trước
+      if (t && yccd.length && laManhYccd(t) && !/[.!?:;]$/.test(yccd[yccd.length - 1].trim())) {
+        yccd[yccd.length - 1] += ` ${t}`;
+        continue;
+      }
+      if (t) yccd.push(t);
       continue;
     }
     if (/^[+(]/.test(d) && yccd.length) {
       yccd[yccd.length - 1] += `\n${d}`;
+      continue;
+    }
+    // Dòng bị xuống hàng giữa chừng trong ô Word/Excel (bắt đầu bằng chữ thường hoặc dấu đóng ngoặc,
+    // như "thông dụng", "liệu)"): nối vào YCCĐ trước, không tách thành YCCĐ mới (sửa 01/12/2026)
+    if (laManhYccd(d) && yccd.length) {
+      yccd[yccd.length - 1] += ` ${d}`;
       continue;
     }
     if (!coGach) {

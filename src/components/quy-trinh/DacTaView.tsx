@@ -38,6 +38,8 @@ import {
 import type { MaTranChung, MaTranRieng } from '@/types/matrix-template';
 import { cauTrenDiaChi, cuonToiCau, docHoSoDe, luuHoSoDe } from '@/core/ho-so-de/ho-so-de';
 import { goiYDangBai, yccdRong } from '@/core/de/dang-bai';
+import { dangLamNhanh, datLamNhanh, dungLamNhanh } from '@/core/ho-so-de/lam-nhanh';
+import { ThanhLamNhanh } from '@/components/quy-trinh/ThanhLamNhanh';
 import { ThanhHoSoDe, nutCheDo } from '@/components/ui/ThanhHoSoDe';
 import { khoaThuocPhan, type NhungTV } from '@/components/quy-trinh/nhung';
 
@@ -80,6 +82,7 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
   const [sanSang, setSanSang] = useState(false);
   const lanNap = useRef(0);
   const [dangTai, setDangTai] = useState(false);
+  const [napXong, setNapXong] = useState(false);
   const [loiTai, setLoiTai] = useState<string | null>(null);
   const [mtrBan, setMtrBan] = useState<BanMaTranRieng | null>(null); // phiên bản ma trận riêng đã xác nhận mới nhất
   const [dacTa, setDacTa] = useState<DacTa | null>(null);
@@ -117,6 +120,7 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
 
   // Tự điền bài, tuần, trang cho câu còn trống (một lần cho mỗi bản đặc tả) và tự tạo đặc tả khi chưa có
   const [dangGhep, setDangGhep] = useState(false);
+  const [ghepXong, setGhepXong] = useState(false);
   const daThuGhep = useRef('');
   const daTuTao = useRef('');
 
@@ -126,6 +130,7 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
 
   const nap = useCallback(async () => {
     setDangTai(true);
+    setNapXong(false);
     setLoiTai(null);
     setThongBao(null);
     setKetQua(null);
@@ -148,12 +153,12 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
     setTiet(pp.ok ? pp.j.tiet ?? [] : []);
     setMucLuc(ml.ok ? ml.j.mucLuc ?? [] : []);
     setYccdKho(yc.ok ? yc.j.yccd ?? [] : []);
-    if (!mtr.ok) { setLoiTai(mtr.j.error ?? 'Không đọc được ma trận riêng.'); setDangTai(false); return; }
+    if (!mtr.ok) { setLoiTai(mtr.j.error ?? 'Không đọc được ma trận riêng.'); setDangTai(false); setNapXong(true); return; }
     const moiNhat = mtr.j.moiNhat;
     setMtrBan(moiNhat);
     setChungMoiHon(mtr.j.maTranChungMoiHon ?? null);
-    if (!moiNhat) { setDangTai(false); return; }
-    if (!dt.ok) { setLoiTai(dt.j.error ?? 'Không đọc được bản đặc tả.'); setDangTai(false); return; }
+    if (!moiNhat) { setDangTai(false); setNapXong(true); return; }
+    if (!dt.ok) { setLoiTai(dt.j.error ?? 'Không đọc được bản đặc tả.'); setDangTai(false); setNapXong(true); return; }
 
     setPhienBanXacNhan(dt.j.moiNhat?.phienBan ?? null);
     const nhap = dt.j.banNhap;
@@ -187,7 +192,7 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
       setDaLuuId(null);
       setTrangThai('BAN_NHAP');
     }
-    setDangTai(false);
+    setDangTai(false); setNapXong(true);
   }, [maMon, ky]);
 
   useEffect(() => { if (sanSang) void nap(); }, [nap, sanSang]);
@@ -201,6 +206,7 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
       body: JSON.stringify({ mon: maMon, ky, dacTa: d }),
     });
     setDangGhep(false);
+    setGhepXong(true);
     if (!r.ok || !r.j.dacTa) { setThongBao(`Chưa tự điền được bài học: ${r.j.error ?? 'lỗi kết nối'}. Thầy chọn bài ở từng câu.`); return; }
     const moi = new Map(r.j.dacTa.dong.map((x) => [x.khoa, x]));
     let conTrong = 0;
@@ -342,6 +348,35 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
     }
   };
 
+  // Tạo đề nhanh: đặc tả đã tự tạo, tự điền bài, tuần, trang xong thì tự lưu và sang bước 4. Còn lỗi thì dừng ở đây.
+  const [lamNhanh, setLamNhanh] = useState(false);
+  const daChayNhanh = useRef(false);
+  useEffect(() => { setLamNhanh(!nhung && sanSang && dangLamNhanh(maMon, ky, 'DAC_TA')); }, [nhung, sanSang, maMon, ky]);
+  const dungNhanh = (lyDo?: string) => {
+    dungLamNhanh(maMon, ky);
+    setLamNhanh(false);
+    if (lyDo) setThongBao(`Tạo đề nhanh dừng ở bước Đặc tả: ${lyDo}`);
+  };
+  useEffect(() => {
+    if (!lamNhanh || daChayNhanh.current || !napXong || dangTai || dangGhep || dangGui) return;
+    if (loiTai) { daChayNhanh.current = true; dungNhanh(loiTai); return; }
+    if (!mtrBan) { daChayNhanh.current = true; dungNhanh('chưa có ma trận riêng đã lưu.'); return; }
+    if (!dacTa) return;
+    const conTrong = dacTa.dong.some((r) => !r.baiHoc?.trim());
+    if (conTrong && !ghepXong) return; // chờ app tự điền bài học
+    daChayNhanh.current = true;
+    void (async () => {
+      const kq = kiemTra();
+      if (kq && kq.hopLe && (await gui('LUU'))) {
+        datLamNhanh(maMon, ky, 'TAO_DE');
+        router.push(hrefTaoDe());
+        return;
+      }
+      dungNhanh(kq && !kq.hopLe ? `còn ${kq.loi.length} chỗ cần thầy cô điền hoặc sửa (xem danh sách lỗi).` : 'chưa lưu được bản đặc tả.');
+      window.setTimeout(() => document.getElementById('ket-qua-dac-ta')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    })();
+  }, [lamNhanh, napXong, dacTa, dangTai, dangGhep, dangGui, ghepXong, mtrBan, loiTai]);
+
   // Tự lưu bản nháp 2 giây sau lần sửa cuối, để bước 4 biết đặc tả đang được sửa và không tạo đề theo bản cũ
   useEffect(() => {
     if (!chuaLuu || !dacTa || !mtrBan || dangGui || trangThai === 'DA_XAC_NHAN') return;
@@ -406,6 +441,7 @@ export function DacTaView({ nhung }: { nhung?: NhungTV } = {}) {
   return (
     <div className="space-y-4 max-w-6xl mx-auto pb-8">
       {!nhung && <TienTrinh5Buoc buocHienTai={3} daXong={[1, 2]} choBam />}
+      {lamNhanh && <ThanhLamNhanh buoc="DAC_TA" viec={dangGhep ? 'App đang tự điền bài học, tuần, trang SGK cho từng câu…' : 'Đang kiểm tra và lưu bản đặc tả…'} onDung={() => dungNhanh()} />}
 
       {!nhung && <ThanhHoSoDe mon={maMon} ky={ky} ghiChu={mtrBan?.phienBan ? `Ma trận riêng phiên bản ${mtrBan.phienBan}` : undefined} dangTai={dangTai} trangThai={dacTa ? nhan : null}>
         {dacTa && !baiCu ? thanhCongCu : null}

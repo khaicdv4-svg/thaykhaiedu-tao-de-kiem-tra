@@ -13,9 +13,9 @@
  */
 
 import { tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, ListChecks, Loader2, Plus, RotateCcw, Save, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, ListChecks, Loader2, Plus, RotateCcw, Save, Sparkles, X } from 'lucide-react';
 import { MAU_MA_TRAN_CHUNG } from '@/core/matrix/templates';
 import {
   apDungSuaCau,
@@ -25,6 +25,7 @@ import {
   danhSachCau,
   dungMaTranRieng,
   ganSanYccdDuyNhat as ganSanYccdCore,
+  goiYYccdChoCauTrong,
   kiemDinhMaTranChung,
   kiemDinhMaTranRieng,
   taoMaTranRiengRong,
@@ -46,6 +47,9 @@ import { docCachLap, docHoSoDe, luuCachLap, luuHoSoDe, tenKyHoSo, tenMonHoSo } f
 import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, type NhungTV } from '@/components/quy-trinh/nhung';
 import { phuongAnTheoTheLoai, type BaiDocDe } from '@/core/de/tieng-viet';
+import { useRouter } from 'next/navigation';
+import { dangLamNhanh, datLamNhanh, dungLamNhanh } from '@/core/ho-so-de/lam-nhanh';
+import { ThanhLamNhanh } from '@/components/quy-trinh/ThanhLamNhanh';
 
 const BUOC = ['Lập ma trận riêng', 'Xem trước và lưu'] as const;
 
@@ -91,6 +95,8 @@ function ghiBanNhap(m: MaTranChung, mtr: MaTranRieng): boolean {
 
 /** Câu chỉ có một YCCĐ thì gắn sẵn, giáo viên không phải chọn. */
 const ganSanYccdDuyNhat = (mtc: MaTranChung, mtr: MaTranRieng): MaTranRieng => ganSanYccdCore(mtc, mtr, laKhungDung(mtc));
+/** Ma trận riêng mới lập: app gợi ý sẵn YCCĐ cho mọi câu (rải đều các YCCĐ của từng dòng), thầy cô chỉ đổi câu nào muốn. */
+const goiYCauTrong = (mtc: MaTranChung, mtr: MaTranRieng): MaTranRieng => goiYYccdChoCauTrong(mtc, ganSanYccdDuyNhat(mtc, mtr), laKhungDung(mtc)).mtr;
 
 function Stepper({ buoc, xong }: { buoc: number; xong: boolean[] }) {
   return (
@@ -182,6 +188,9 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
   const [buoc, setBuoc] = useState(0);
   const [maMon, setMaMon] = useState<string | null>(null);
   const [mtr, setMtr] = useState<MaTranRieng | null>(null);
+  const mtrHienTai = mtr;
+  /** Đã đọc xong bản ma trận riêng lưu trên hệ thống (tạo đề nhanh phải chờ, để không ghi đè bản nháp của thầy cô) */
+  const [daDocHeThong, setDaDocHeThong] = useState(false);
   const [ketQua, setKetQua] = useState<KetQuaKiemDinh | null>(null);
   const [daXemTruoc, setDaXemTruoc] = useState(false);
   const [thongBao, setThongBao] = useState<string | null>(null);
@@ -267,7 +276,7 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
     // Tiếng Việt: khung có sẵn danh sách YCCĐ từng dòng (một phần lấy từ tên tiết Luyện từ và câu, không có trong Kho),
     // nên chọn YCCĐ theo dòng của khung. Các môn khác: chọn từ Kho chương trình.
     const khoiTao = laKhungDung(mtc) && mtc.ma_mon !== 'TIENG_VIET' ? { ...taoMaTranRiengRong(mtc), nguon_yccd: 'CHUONG_TRINH' as const } : taoMaTranRiengRong(mtc);
-    setMtr(ganSanYccdDuyNhat(mtc, nhap ?? khoiTao));
+    setMtr(nhap ? ganSanYccdDuyNhat(mtc, nhap) : goiYCauTrong(mtc, khoiTao));
     setKetQua(null);
     setDaXemTruoc(false);
     setThongBao(chuyen
@@ -275,6 +284,7 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
       : nhap ? 'Đã mở lại bản nháp ma trận riêng đã lưu.' : null);
     setPhienBanXacNhan(null);
     setChungMoiHon(null);
+    setDaDocHeThong(false);
 
     // Bản lưu trên hệ thống (của chính mình) được ưu tiên hơn bản lưu trên máy
     let huy = false;
@@ -288,7 +298,7 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
         if (!j.banNhap && !j.moiNhat) {
           // Hệ thống chưa có bộ nào của mình (hoặc vừa bấm "Tạo mới"): làm mới từ ma trận chung, bỏ bản cũ còn trên máy
           try { window.localStorage.removeItem(khoaLuu(mtc)); } catch { /* bỏ qua */ }
-          setMtr(ganSanYccdDuyNhat(mtc, khoiTao));
+          setMtr(goiYCauTrong(mtc, khoiTao));
           setThongBao(null);
           return;
         }
@@ -303,7 +313,8 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
           setThongBao(`Ma trận chung đã đổi (bản ${d.ma_tran_rieng.phien_ban_ma_tran_chung} → ${mtc.phien_ban_mau}). App đã chuyển bản nháp trên hệ thống sang ma trận chung mới: giữ ${c.giu} YCCĐ đã chọn${c.bo ? `, bỏ ${c.bo} chỗ không còn khớp` : ''}. Thầy cô kiểm tra lại rồi xác nhận.`);
         }
       })
-      .catch(() => { /* không có mạng hoặc chưa đăng nhập: dùng bản trên máy */ });
+      .catch(() => { /* không có mạng hoặc chưa đăng nhập: dùng bản trên máy */ })
+      .finally(() => { if (!huy) setDaDocHeThong(true); });
     return () => { huy = true; };
   }, [mtc]);
 
@@ -358,7 +369,7 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
       const lc = { ...m.lua_chon_da_dung, [maNhom]: maPa };
       // Bỏ YCCĐ của những câu không còn trong phương án mới
       const conLai = new Set(danhSachCau(mtc!, lc).map((c) => c.khoa));
-      return { ...m, lua_chon_da_dung: lc, cau_hoi: m.cau_hoi.filter((c) => conLai.has(c.khoa)) };
+      return goiYCauTrong(mtc!, { ...m, lua_chon_da_dung: lc, cau_hoi: m.cau_hoi.filter((c) => conLai.has(c.khoa)) });
     });
 
   // Bài đọc hiểu đã có thể loại: tự chọn phần Văn bản văn học / Văn bản thông tin cho khớp
@@ -452,8 +463,9 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
   };
 
   /** Tổ trưởng bấm Lưu: hệ thống tự kiểm tra; không có lỗi thì xác nhận luôn và cập nhật đặc tả. */
-  const luuTuDong = async () => {
-    if (!mtc || !mtr) return;
+  const luuTuDong = async (banGui?: MaTranRieng): Promise<boolean> => {
+    const mtr = banGui ?? mtrHienTai;
+    if (!mtc || !mtr) return false;
     const kq = kiemDinhMaTranRieng(mtc, mtr, dsYccdCT);
     setKetQua(kq);
     setDangLuuHeThong(true);
@@ -472,7 +484,7 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
     setDangLuuHeThong(false);
     if (!r || !r.ok) {
       setThongBao(ghiBanNhap(mtc, mtr) ? `Chưa lưu lên hệ thống (${j.error ?? 'không kết nối được'}). Đã giữ bản nháp trên máy này.` : `Chưa lưu được: ${j.error ?? 'không kết nối được'}`);
-      return;
+      return false;
     }
     if (j.daXacNhan) {
       const daXacNhan: MaTranRieng = { ...mtr, trang_thai: 'DA_XAC_NHAN' };
@@ -481,10 +493,11 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
       setPhienBanXacNhan(j.ban?.phienBan ?? null);
       const dacTa = (j.lienKet ?? []).map((b) => b.thongBao).join(' ');
       setThongBao(`${j.taoPhienBanMoi === false ? `Đã lưu. Nội dung không đổi so với phiên bản ${j.ban?.phienBan}.` : `Đã lưu và dùng ngay, phiên bản ${j.ban?.phienBan}.`}${dacTa ? ` ${dacTa}` : ' Bước tiếp theo: bản đặc tả.'}`);
-      return;
+      return true;
     }
     ghiBanNhap(mtc, mtr);
     setThongBao(`Đã lưu bản nháp. Chưa dùng được vì còn lỗi: ${j.loiXacNhan ?? 'xem kết quả kiểm tra bên dưới'}. Sửa xong bấm Lưu lại.`);
+    return false;
   };
 
   const xacNhan = async () => {
@@ -537,12 +550,62 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
   const chonDuPhuongAn = !!mtr && nhomLuaChon.every((n) => mtr.lua_chon_da_dung[n.ma]);
   const banTrinhBay = useMemo(() => (mtc && mtr && chonDuPhuongAn ? dungMaTranRieng(mtc, mtr) : null), [mtc, mtr, chonDuPhuongAn]);
 
+  // Câu chưa có YCCĐ (để hiện nút gợi ý nhanh)
+  const soCauTrong = useMemo(() => (mtc && mtr && chonDuPhuongAn ? goiYYccdChoCauTrong(mtc, mtr, khungDungHienTai).soCau : 0), [mtc, mtr, chonDuPhuongAn, khungDungHienTai]);
+  const goiYChoCauTrong = () => {
+    if (!mtc || !mtr) return;
+    const n = soCauTrong;
+    capNhat((m) => goiYCauTrong(mtc, m));
+    setThongBao(`App đã gợi ý YCCĐ cho ${n} câu còn trống, rải đều các YCCĐ của từng mạch. Thầy cô đổi câu nào chưa ưng.`);
+  };
+
+  // Tạo đề nhanh (bấm ở bước 1): tự gợi ý YCCĐ, kiểm tra, lưu rồi sang bước 3. Có lỗi thì dừng ở đây để thầy cô sửa.
+  const router = useRouter();
+  const [lamNhanh, setLamNhanh] = useState(false);
+  const [viecNhanh, setViecNhanh] = useState('Đang đọc ma trận chung của tổ…');
+  const daChayNhanh = useRef(false);
+  useEffect(() => { setLamNhanh(!nhung && !!maMon && dangLamNhanh(maMon, kyDung, 'MA_TRAN')); }, [nhung, maMon, kyDung]);
+  const dungNhanh = (lyDo?: string) => {
+    if (maMon) dungLamNhanh(maMon, kyDung);
+    setLamNhanh(false);
+    if (lyDo) setThongBao(`Tạo đề nhanh dừng ở bước Ma trận: ${lyDo}`);
+  };
+  useEffect(() => {
+    if (!lamNhanh || daChayNhanh.current || dangLuuHeThong) return;
+    // Tổ chưa có ma trận chung dùng được: không tự quyết thay thầy cô
+    if (buoc === 0 && cachLap === 'MA_TRAN_CHUNG' && khoMtc && !dangTaiKho && (!khoMtc.mtc || !kqChung?.hopLe)) {
+      daChayNhanh.current = true;
+      dungNhanh('tổ chưa có ma trận chung dùng được cho môn, kì này. Thầy cô chọn cách lập ở dưới.');
+      return;
+    }
+    if (buoc === 0 && dangDung) { daChayNhanh.current = true; dungNhanh('cần dựng khung ma trận từ chương trình trước (thầy cô chọn bài ở dưới).'); return; }
+    if (buoc !== 2 || !mtc || !mtr || !daDocHeThong) return;
+    if (!chonDuPhuongAn) { daChayNhanh.current = true; dungNhanh('ma trận có phần cần chọn phương án. Thầy cô chọn ở dưới rồi bấm "Xem trước và lưu".'); return; }
+    daChayNhanh.current = true;
+    const dien = goiYCauTrong(mtc, mtr);
+    setMtr(dien);
+    const kq = kiemDinhMaTranRieng(mtc, dien, dsYccdCT);
+    setKetQua(kq);
+    if (!kq.hopLe) {
+      dungNhanh(`còn ${kq.loi.length} lỗi (xem kết quả kiểm tra bên dưới).`);
+      window.setTimeout(() => document.getElementById('ket-qua-ma-tran')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      return;
+    }
+    setViecNhanh('Đã gợi ý đủ YCCĐ. Đang lưu ma trận riêng…');
+    void luuTuDong(dien).then((ok) => {
+      if (!ok) { dungNhanh('chưa lưu được ma trận riêng (xem thông báo ở đầu trang).'); return; }
+      datLamNhanh(mtc.ma_mon, mtc.ky_kiem_tra, 'DAC_TA');
+      router.push(hrefDacTa(mtc.ma_mon, mtc.ky_kiem_tra));
+    });
+  }, [lamNhanh, buoc, dangDung, daDocHeThong, mtc, mtr, chonDuPhuongAn, khoMtc, dangTaiKho, kqChung, cachLap, dangLuuHeThong, dsYccdCT]);
+
   const xong = [buoc === 3 || !!ketQua?.hopLe, mtr?.trang_thai === 'DA_XAC_NHAN'];
   const trangThai = mtr ? NHAN_TRANG_THAI[mtr.trang_thai] : null;
 
   return (
     <div className="space-y-4 max-w-6xl mx-auto pb-8">
       {!nhung && <TienTrinh5Buoc buocHienTai={2} daXong={[1]} choBam />}
+      {lamNhanh && <ThanhLamNhanh buoc="MA_TRAN" viec={viecNhanh} onDung={() => dungNhanh()} />}
       {!nhung && maMon && <ThanhHoSoDe mon={maMon} ky={kyDung} trangThai={trangThai}>
         {buoc >= 2 ? <Stepper buoc={buoc === 3 ? 1 : 0} xong={xong} /> : null}
       </ThanhHoSoDe>}
@@ -741,8 +804,14 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
           <div className="the-tke p-6">
             <h2 className="text-lg font-semibold text-slate-900">{nhung?.phan === 'docHieu' ? 'Ma trận đọc hiểu: chọn yêu cầu cần đạt cho từng câu' : nhung?.phan === 'viet' ? 'Yêu cầu cần đạt của bài viết' : `${nhomLuaChon.length > 0 ? `${2 + soTV}. ` : ''}Lập ma trận riêng: chọn yêu cầu cần đạt cho từng câu`}</h2>
             <p className="text-sm text-slate-600 mb-4">
-              Mỗi câu gắn một YCCĐ; câu có nhiều ý nhỏ (a, b, c…) gắn thêm được, tối đa bằng số ý. Nguồn Ma trận chung: câu chỉ có một YCCĐ được chọn sẵn. Số câu, mức, TN/TL, điểm lấy theo ma trận chung; cần thì sửa ngay tại câu, ô đã sửa có viền vàng và nút khôi phục.
+              Mỗi câu gắn một YCCĐ; câu có nhiều ý nhỏ (a, b, c…) gắn thêm được, tối đa bằng số ý. App gợi ý sẵn YCCĐ cho mọi câu (rải đều các YCCĐ trong từng mạch), thầy cô chỉ đổi câu nào chưa ưng. Số câu, mức, TN/TL, điểm lấy theo ma trận chung; cần thì sửa ngay tại câu, ô đã sửa có viền vàng và nút khôi phục.
             </p>
+            {soCauTrong > 0 && (
+              <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <span>Còn {soCauTrong} câu chưa có YCCĐ.</span>
+                <button type="button" className="nut-tke text-sm" onClick={goiYChoCauTrong}><Sparkles className="w-4 h-4" /> Gợi ý YCCĐ cho {soCauTrong} câu</button>
+              </div>
+            )}
             {!chonDuPhuongAn && nhung ? (
               <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
                 {nhung.phan === 'docHieu' ? 'Chọn bài đọc hiểu (có thể loại) ở trên, danh sách câu đọc hiểu sẽ hiện ra.' : 'Chọn kiểu bài viết ở trên trước.'}
