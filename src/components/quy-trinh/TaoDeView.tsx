@@ -29,6 +29,7 @@ import { ThanhHoSoDe, nutCheDo } from '@/components/ui/ThanhHoSoDe';
 import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
+import { tomTatRaSoat, tongHopRaSoat } from '@/core/de/ra-soat-truoc-xuat';
 import { dangLamNhanh, dungLamNhanh } from '@/core/ho-so-de/lam-nhanh';
 import { soHinhHoTroToiDa } from '@/core/de/kien-thuc-to';
 import { ThanhLamNhanh } from '@/components/quy-trinh/ThanhLamNhanh';
@@ -418,14 +419,46 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     if (!r.ok || !r.j.cau) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa soạn được.', thieu: r.j.thieu } })); return; }
     setSach((g) => ({ ...g, [c.khoa]: { soan: r.j.cau, thieu: r.j.thieu, trang: moTaTrang(r.j.khoang, r.j.trangDaDung) } }));
   };
-  const doiChieuSach = async (c: CauDe) => {
+  const doiChieuSach = async (c: CauDe): Promise<NonNullable<KetQuaSach['doi']> | null> => {
     setSach((g) => ({ ...g, [c.khoa]: { dang: 'doi' } }));
     const r = await goiJson<{ ketQua?: NonNullable<KetQuaSach['doi']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/doi-chieu-sach', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), cau: { deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham } }),
     });
-    if (!r.ok || !r.j.ketQua) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa đối chiếu được.', thieu: r.j.thieu } })); return; }
+    if (!r.ok || !r.j.ketQua) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa đối chiếu được.', thieu: r.j.thieu } })); return null; }
     setSach((g) => ({ ...g, [c.khoa]: { doi: r.j.ketQua, thieu: r.j.thieu, trang: moTaTrang(r.j.khoang, r.j.trangDaDung) } }));
+    return r.j.ketQua;
   };
+  // Rà soát cả đề trước khi xuất: đối chiếu SGK mọi câu (3 câu một lượt), gom với lỗi ma trận và cảnh báo chất lượng
+  const [raSoatDang, setRaSoatDang] = useState<{ xong: number; tong: number } | null>(null);
+  const NHAN_MUC_RA_SOAT: Record<string, string> = { CAN_SUA: 'cần sửa', CAN_XEM: 'cần xem lại', CHUA_DOI_CHIEU: 'chưa đối chiếu', CHUA_DU_CAN_CU: 'chưa đủ căn cứ trong sách' };
+  const raSoatCaDe = async () => {
+    if (!de) return;
+    const cauCanDoi = de.cau.filter((c) => c.deBai.trim());
+    setRaSoatDang({ xong: 0, tong: cauCanDoi.length });
+    try {
+      for (let i = 0; i < cauCanDoi.length; i += 3) {
+        await Promise.all(cauCanDoi.slice(i, i + 3).map(async (c) => {
+          await doiChieuSach(c);
+          setRaSoatDang((s) => (s ? { ...s, xong: s.xong + 1 } : s));
+        }));
+      }
+    } finally {
+      setRaSoatDang(null);
+    }
+  };
+  const raSoatDe = de ? (() => {
+    const lech = dacTaBan ? lechTungCau(dacTaBan.duLieu, de) : {};
+    const chatLuong = kiemTraChatLuongToanDe(de);
+    return tongHopRaSoat(de.cau.map((c) => ({
+      khoa: c.khoa,
+      cau: nhanCau(c),
+      doi: sach[c.khoa]?.doi,
+      loiMatrix: lech[c.khoa],
+      chatLuong: chatLuong.filter((cb) => cb.khoa === c.khoa).map((cb) => cb.tomTat),
+    })));
+  })() : null;
+  /** Trước khi xuất hoặc gửi duyệt: còn câu cần xem thì hỏi lại thầy, thầy đồng ý mới đi tiếp. */
+  const xacNhanRaSoat = (hanh: string) => !raSoatDe?.coCanXacNhan || window.confirm(`Rà soát đề: ${raSoatDe ? tomTatRaSoat(raSoatDe) : ''}\n\nThầy vẫn muốn ${hanh}?`);
   const dungCauSach = async (c: CauDe, x: NonNullable<KetQuaSach['soan']>) => {
     const lc = [...x.luaChon]; while (lc.length < c.luaChon.length) lc.push('');
     const p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: x.dapAn || c.dapAn, ...(c.hinhThuc === 'TL' && x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
@@ -617,6 +650,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
 
   /** Hai tệp riêng: đề + hướng dẫn chấm; ma trận + đặc tả. */
   const xuatWord = async (maTran = false) => {
+    if (!maTran && !xacNhanRaSoat('xuất Word')) return;
     // Word xuất từ bản đã lưu: đang có thay đổi thì lưu trước, để file đúng với bản đang xem
     if (daSua && !(await gui('BAN_NHAP'))) return;
     setDangXuat(true);
@@ -1081,6 +1115,34 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                     : `Ước lượng trên web: phần học sinh vừa ${danTrang.soTrangUocLuong}${danTrang.gioiHanTrang ? `/${danTrang.gioiHanTrang}` : ''} trang A4 (khi mở Word/PDF thực tế có thể chênh lệch nhẹ theo máy in).`}
                 </div>
               )}
+              {raSoatDe && (
+                <div className={`rounded-xl border p-4 text-sm space-y-3 ${raSoatDe.coCanXacNhan ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex-1 min-w-60">
+                      <div className="font-semibold">Rà soát cả đề trước khi xuất</div>
+                      <div>{tomTatRaSoat(raSoatDe)}</div>
+                    </div>
+                    <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe()}>
+                      {raSoatDang ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                      {raSoatDang ? `Đang đối chiếu ${raSoatDang.xong}/${raSoatDang.tong} câu` : raSoatDe.chuaDoiChieu === raSoatDe.tong ? 'Đối chiếu SGK cả đề' : 'Đối chiếu lại cả đề'}
+                    </button>
+                  </div>
+                  {raSoatDe.danhSach.length > 0 && (
+                    <ul className="space-y-2">
+                      {raSoatDe.danhSach.map((v) => (
+                        <li key={v.khoa} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-amber-200 bg-white p-3">
+                          <div className="flex-1 min-w-60">
+                            <span className="font-medium text-slate-900">{v.cau} ({NHAN_MUC_RA_SOAT[v.mucDo]}):</span>{' '}
+                            <span className="text-slate-800">{v.lyDo.join('; ')}</span>
+                          </div>
+                          <button type="button" className={nutPhu} onClick={() => moCau(v.khoa)}>Sửa câu này</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-xs text-slate-600">Kết quả đối chiếu SGK chỉ là gợi ý của AI. Thầy đọc lại từng câu rồi quyết định, app không tự sửa đề.</p>
+                </div>
+              )}
               {chatLuong.length > 0 && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-2">
                   <div className="font-semibold">Cảnh báo chất lượng toàn đề ({chatLuong.length})</div>
@@ -1157,7 +1219,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                 <Download className="w-4 h-4" /> Xuất Word (ma trận + đặc tả)
               </button>
               {!GHI_CHU_KHOA[trangThai] && (
-                <button type="button" className={nutChinh} disabled={dangGui} onClick={() => { const kq = kiemTra(); if (kq?.hopLe) void gui('SAN_SANG_DUYET'); }}>
+                <button type="button" className={nutChinh} disabled={dangGui} onClick={() => { const kq = kiemTra(); if (kq?.hopLe && xacNhanRaSoat('gửi duyệt')) void gui('SAN_SANG_DUYET'); }}>
                   {dangGui ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} Gửi duyệt
                 </button>
               )}
