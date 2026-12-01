@@ -29,17 +29,18 @@ const HUONG_DAN_KIEU: Record<string, string> = {
   BIEU_DO: 'Kiểu hình giáo viên yêu cầu: biểu đồ (cột hoặc tranh) có trục, nhãn, vạch chia đều, số liệu đúng như đề bài.',
   BANG: 'Kiểu hình giáo viên yêu cầu: bảng số liệu kẻ ô, hàng tiêu đề rõ, số liệu đúng như đề bài.',
   TIA_SO: 'Kiểu hình giáo viên yêu cầu: tia số có vạch chia đều, số ghi dưới vạch, mũi tên ở đầu tia.',
+  LUOC_DO: 'Kiểu hình: lược đồ đơn giản (Lịch sử và Địa lí). Vẽ các vùng bằng khối hình gọn, đường viền mềm, nối tiếp nhau đúng vị trí tương đối (bắc – nam, đông – tây, vùng giáp biển ở phía đông); biển để trống hoặc vài đường sóng; dãy núi bằng chuỗi hình tam giác nhỏ, sông bằng đường cong mảnh. Ghi tên hoặc kí hiệu đúng như mô tả; có mũi tên chỉ hướng Bắc (chữ B) ở góc trên. Không vẽ chi tiết địa giới phức tạp. Rộng khoảng 320–420.',
 };
 
 export function loiNhacVeHinh(p: { tenMon: string; deBai: string; luaChon: string[]; moTa: string; kieu?: string; khoi?: number }): string {
   const khoi = p.khoi ?? 4;
   const quyTacTuoi = khoi <= 3
     ? 'Lớp 1–3: vật quen thuộc, đường nét rõ, ít chi tiết cạnh tranh, nhãn ngắn A, B, C.'
-    : 'Lớp 4–5: có thể dùng hình so sánh, sơ đồ, bảng, biểu đồ rõ trục và nhãn.';
+    : 'Lớp 4–5: có thể dùng hình so sánh, sơ đồ, bảng, biểu đồ rõ trục và nhãn, lược đồ đơn giản.';
   const lc = p.luaChon.some((x) => x.trim()) ? `\nCác phương án (chỉ để biết hình cần thể hiện gì, KHÔNG vẽ đáp án): ${p.luaChon.map((x, i) => `${'ABCD'[i] ?? i + 1}. ${x}`).join(' | ')}` : '';
   return `Môn ${p.tenMon}, lớp ${khoi}.
 ${quyTacTuoi}
-Quy tắc thêm: nếu nhận dạng/so sánh, dùng nhãn trung tính A, B, C… và giữ cùng tỉ lệ kích thước; không tự bịa số liệu, địa giới bản đồ; không dùng màu làm dấu hiệu duy nhất khi in đen trắng.
+Quy tắc thêm: nếu nhận dạng/so sánh, dùng nhãn trung tính A, B, C… và giữ cùng tỉ lệ kích thước; không tự bịa số liệu; lược đồ chỉ cần đúng vị trí tương đối, không vẽ địa giới chi tiết; không dùng màu làm dấu hiệu duy nhất khi in đen trắng.
 Đề bài (bỏ qua các dòng dạng [Hình n], đó chỉ là vị trí chèn hình): ${p.deBai.replace(/\[Hình\s*\d+\]/gi, '').trim()}${lc}
 ${p.moTa.trim() ? `Mô tả của giáo viên về hình cần vẽ: ${p.moTa.trim()}` : 'Giáo viên không mô tả thêm: hãy tự xác định hình cần vẽ từ đề bài.'}
 ${p.kieu && HUONG_DAN_KIEU[p.kieu] ? HUONG_DAN_KIEU[p.kieu] + '\n' : ''}Vẽ hình.`;

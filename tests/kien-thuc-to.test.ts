@@ -13,9 +13,9 @@ describe('Kiến thức tổ khối 4 chuyển từ skill vào lời nhắc AI',
     expect(c12).toMatch(/không lặp tiền tệ/);
     expect(c12).toMatch(/ƯU TIÊN có hình HO_TRO/);
   });
-  it('Khoa học, LS&ĐL, Công nghệ: ưu tiên hình; LS&ĐL không vẽ bản đồ', () => {
+  it('Khoa học, LS&ĐL, Công nghệ: ưu tiên hình; LS&ĐL được vẽ lược đồ đơn giản', () => {
     expect(quyTacHinh({ maMon: 'CONG_NGHE', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/ƯU TIÊN có hình/);
-    expect(quyTacHinh({ maMon: 'LS_DL', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/KHÔNG yêu cầu vẽ bản đồ/);
+    expect(quyTacHinh({ maMon: 'LS_DL', muc: 1, hinhThuc: 'TN', diem: 1 })).toMatch(/không hỏi đường biên giới chính xác/);
     expect(quyTacHinh({ maMon: 'TIENG_VIET', muc: 1, hinhThuc: 'TN', diem: 0.5 })).toMatch(/không chèn hình/);
     expect(soHinhHoTroToiDa('KHOA_HOC')).toBe(3);
   });
@@ -71,5 +71,45 @@ describe('Chạy thử LS&ĐL Cuối năm', () => {
     expect(nhacHinhHoacBang('Lớp 4A làm bảng giới thiệu bốn dân tộc ở Nam Bộ.')).toBe(false);
     expect(nhacHinhHoacBang('Lớp em làm bảng thông tin về truyền thống yêu nước.')).toBe(false);
     expect(nhacHinhHoacBang('Dựa vào bảng số liệu dưới đây, em hãy cho biết…')).toBe(true);
+  });
+});
+
+describe('Chia đều vị trí đáp án trắc nghiệm', () => {
+  const tn = (cau: string, dapAn: string, luaChon = ['p1', 'p2', 'p3', 'p4']) => ({ khoa: `k${cau}`, cau, dapAn, luaChon, dang: null, hinhThuc: 'TN' as const });
+  it('đề có 4/6 câu C được đảo cho luân phiên, nội dung đáp án đúng giữ nguyên', async () => {
+    const { chiaDeuDapAn, chuCaiDapAnTN } = await import('@/core/de/de');
+    const ds = [tn('1', 'B'), tn('2', 'C'), tn('3', 'C'), tn('4', 'A'), tn('5', 'C'), tn('6', 'C')];
+    const doi = chiaDeuDapAn(ds);
+    const sau = ds.map((c) => doi.get(c.khoa) ?? c);
+    const chu = sau.map((c) => chuCaiDapAnTN(c));
+    for (let i = 1; i < chu.length; i++) expect(chu[i]).not.toBe(chu[i - 1]);
+    const dem: Record<string, number> = {};
+    for (const x of chu) dem[x!] = (dem[x!] ?? 0) + 1;
+    expect(Math.max(...Object.values(dem))).toBeLessThanOrEqual(2);
+    // Phương án đúng vẫn là nội dung cũ
+    ds.forEach((c, i) => {
+      const cu = c.luaChon['ABCD'.indexOf(c.dapAn)];
+      const moi = sau[i].luaChon['ABCD'.indexOf(sau[i].dapAn)];
+      expect(moi).toBe(cu);
+    });
+    // Chạy lại không đảo thêm
+    expect(chiaDeuDapAn(sau).size).toBe(0);
+  });
+  it('không đảo câu có phương án "Tất cả các ý trên" và câu không được phép', async () => {
+    const { chiaDeuDapAn } = await import('@/core/de/de');
+    const ds = [tn('1', 'A'), tn('2', 'A', ['x', 'y', 'z', 'Tất cả các ý trên']), tn('3', 'A')];
+    const doi = chiaDeuDapAn(ds, new Set(['k1', 'k3']));
+    expect(doi.has('k2')).toBe(false);
+    expect(doi.get('k3')?.dapAn).not.toBe('A');
+  });
+});
+
+describe('Lược đồ, bảng số liệu cho LS&ĐL', () => {
+  it('được dùng lược đồ đơn giản, bảng, biểu đồ khi cần', async () => {
+    const { quyTacHinh, docHinhDeXuat } = await import('@/core/de/kien-thuc-to');
+    const t = quyTacHinh({ maMon: 'LS_DL', muc: 1, hinhThuc: 'TN', diem: 1 });
+    expect(t).toMatch(/ĐƯỢC dùng lược đồ/);
+    expect(t).toMatch(/LUOC_DO/);
+    expect(docHinhDeXuat({ can: 'BAT_BUOC', kieu: 'LUOC_DO', moTa: 'Lược đồ vùng A, B, C' })?.kieu).toBe('LUOC_DO');
   });
 });

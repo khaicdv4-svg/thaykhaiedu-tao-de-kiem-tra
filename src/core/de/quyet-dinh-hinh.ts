@@ -82,7 +82,7 @@ export function quyetDinhHinhTheoNguCanh(ctx: NguCanhQuyetDinhHinh): QuyetDinhHi
       vaiTro: 'BAT_BUOC',
       kieuHinh: 'SO_DO',
       lyDo: 'Học sinh phải quan sát sơ đồ/lược đồ để trả lời.',
-      goiYThietKe: `${goiYTheoTuoi} Với bản đồ/lược đồ, dùng nguồn đã kiểm chứng, không để AI tự vẽ địa giới làm căn cứ chấm.`,
+      goiYThietKe: `${goiYTheoTuoi} Lược đồ vẽ đơn giản, đúng vị trí tương đối; câu hỏi không dựa vào đường biên giới chi tiết.`,
     };
   }
   if (/quan sát|nhận dạng|hình bên|hình dưới đây|hai dụng cụ|dụng cụ a và b/i.test(text)) {

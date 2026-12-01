@@ -968,6 +968,51 @@ export function nhacHinhHoacBang(deBai: string): boolean {
   return /(^|[^\p{L}])(hình|bảng|biểu đồ|sơ đồ|lược đồ|bản đồ)(?![\p{L}])/u.test(t);
 }
 
+/** Phương án không được đảo chỗ (nhắc tới phương án khác theo chữ cái hoặc theo vị trí). */
+const PA_KHONG_DAO = /(tất cả|các ý trên|các phương án trên|cả [A-D] và [A-D]|không có (ý|phương án) nào|[A-D] và [A-D] đều)/i;
+
+/**
+ * Chia đều vị trí đáp án trắc nghiệm A–D (thầy Khái yêu cầu 01/12/2026: đáp án luân phiên, không dồn vào A hay C).
+ * Duyệt các câu theo số câu; câu được phép đổi thì đảo phương án để đáp án rơi vào chữ ít dùng nhất,
+ * khác chữ của câu liền trước. Câu không đổi được (thầy cô đã soạn, có phương án "tất cả các ý trên"…) giữ nguyên
+ * nhưng vẫn tính vào số lần dùng. Chỉ đổi thứ tự phương án và chữ đáp án, không đổi nội dung.
+ * @param duocDoi khoá các câu được phép đảo; bỏ trống = mọi câu.
+ */
+export function chiaDeuDapAn<T extends Pick<CauDe, 'khoa' | 'cau' | 'dapAn' | 'luaChon' | 'dang' | 'hinhThuc'>>(cau: T[], duocDoi?: Set<string>): Map<string, T> {
+  const kq = new Map<string, T>();
+  const dem: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
+  let truoc = '';
+  const thuTuUuTien = ['B', 'D', 'A', 'C'];
+  let i = 0;
+  for (const c of xepDongTheoCau(cau.map((x) => x))) {
+    const chu = chuCaiDapAnTN(c);
+    if (!chu) continue;
+    const dao = (!duocDoi || duocDoi.has(c.khoa)) && c.luaChon.length === 4 && c.luaChon.every((x) => x.trim()) && !c.luaChon.some((x) => PA_KHONG_DAO.test(x));
+    let dich = chu;
+    // Chữ đang có đã đều (khác câu trước, thuộc nhóm ít dùng nhất) thì giữ, không đảo thừa
+    const minKhacTruoc = Math.min(...NHAN_LUA_CHON.filter((x) => x !== truoc).map((x) => dem[x]));
+    if (dao && !(chu !== truoc && dem[chu] === minKhacTruoc)) {
+      const ungVien = [...NHAN_LUA_CHON].sort((a, b) =>
+        (a === truoc ? 1 : 0) - (b === truoc ? 1 : 0)
+        || dem[a] - dem[b]
+        || ((thuTuUuTien.indexOf(a) - i + 4) % 4) - ((thuTuUuTien.indexOf(b) - i + 4) % 4));
+      dich = ungVien[0];
+      if (dich !== chu) {
+        const cu = NHAN_LUA_CHON.indexOf(chu as (typeof NHAN_LUA_CHON)[number]);
+        const moi = NHAN_LUA_CHON.indexOf(dich as (typeof NHAN_LUA_CHON)[number]);
+        const khac = [0, 1, 2, 3].filter((k) => k !== cu);
+        const thuTu: number[] = [];
+        for (let v = 0; v < 4; v++) thuTu.push(v === moi ? cu : khac.shift()!);
+        kq.set(c.khoa, { ...c, luaChon: thuTu.map((k) => c.luaChon[k]), dapAn: dich });
+      }
+    }
+    dem[dich]++;
+    truoc = dich;
+    i++;
+  }
+  return kq;
+}
+
 /**
  * Đáp án trắc nghiệm dồn vào một chữ cái (3 câu liền cùng chữ, hoặc một chữ quá nửa số câu):
  * học sinh dễ đoán. Chỉ cảnh báo, gợi ý đảo phương án. (Thêm 01/12/2026: đề Công nghệ chạy thử có 3 câu liền đáp án A.)

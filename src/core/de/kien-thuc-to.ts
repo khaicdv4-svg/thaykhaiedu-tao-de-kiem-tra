@@ -160,8 +160,8 @@ export function quyTacHinh(c: CauKhung): string {
     ].filter(Boolean);
   } else if (laMonBaTo(c.maMon)) {
     mon = [
-      'Khoa học, Lịch sử và Địa lí, Công nghệ: tổ ƯU TIÊN có hình khi có thể. Nên dùng hình cho: nhận dạng đồ vật, dụng cụ, chi tiết (bộ lắp ghép, dụng cụ trồng cây, đồ chơi), sơ đồ (chuỗi thức ăn, vòng tuần hoàn của nước, quy trình các bước), thí nghiệm đơn giản (cốc nước, ngọn nến, đèn), tháp dinh dưỡng, công trình, đồ vật văn hoá.',
-      c.maMon === 'LS_DL' ? 'Lịch sử và Địa lí: KHÔNG yêu cầu vẽ bản đồ, lược đồ có địa giới (AI vẽ sai, không làm căn cứ chấm được); chỉ dùng hình công trình, đồ vật, hoạt động sản xuất hoặc bảng số liệu đơn giản.' : '',
+      'Khoa học, Lịch sử và Địa lí, Công nghệ: tổ ƯU TIÊN có hình khi có thể. Nên dùng hình cho: nhận dạng đồ vật, dụng cụ, chi tiết (bộ lắp ghép, dụng cụ trồng cây, đồ chơi), sơ đồ (chuỗi thức ăn, vòng tuần hoàn của nước, quy trình các bước), thí nghiệm đơn giản (cốc nước, ngọn nến, đèn), tháp dinh dưỡng, công trình, đồ vật văn hoá; bảng số liệu, biểu đồ cột khi câu hỏi yêu cầu đọc, so sánh số liệu.',
+      c.maMon === 'LS_DL' ? 'Lịch sử và Địa lí: ĐƯỢC dùng lược đồ, bản đồ đơn giản khi câu hỏi cần (xác định vị trí vùng, tỉnh, dãy núi, sông, di sản; hướng; vùng giáp biển), kieu "LUOC_DO"; bảng số liệu (nhiệt độ, lượng mưa, dân số, sản lượng) kieu "BANG"; biểu đồ cột kieu "BIEU_DO". Lược đồ vẽ đơn giản: các vùng là khối hình gọn, ghi tên hoặc kí hiệu A, B, C, mũi tên chỉ hướng Bắc, chú giải ngắn; câu hỏi chỉ hỏi vị trí tương đối, tên đối tượng (không hỏi đường biên giới chính xác). Tên, số liệu trên lược đồ, bảng phải đúng SGK 2026–2027; nếu hỏi "vùng A là vùng nào" thì không ghi tên vùng lên hình.' : '',
       'Câu tự luận tình huống ngắn đã rõ bằng chữ thì không cần hình.',
     ].filter(Boolean);
   }
@@ -169,18 +169,18 @@ export function quyTacHinh(c: CauKhung): string {
     'HÌNH MINH HOẠ (app sẽ vẽ theo mô tả của bạn, đặt ngay sau câu hỏi; đề Khoa học, LS&ĐL, Công nghệ giới hạn 2 trang, Toán 3 trang nên hình HO_TRO có thể bị bỏ khi thiếu chỗ):',
     ...chung.map((x) => `- ${x}`),
     ...mon.map((x) => `- ${x}`),
-    '- Trả thêm trường "hinh": {"can": "BAT_BUOC" | "HO_TRO" | "KHONG", "kieu": "MINH_HOA" | "SO_DO" | "BANG" | "BIEU_DO" | "TIA_SO", "moTa": "mô tả thật cụ thể để vẽ: vật gì, bao nhiêu, xếp thế nào, nhãn, số đo"}. Khi "can" khác "KHONG": đề bài có một dòng riêng "[Hình 1]" ở chỗ đặt hình (thường ngay sau câu hỏi, trước các phương án). BAT_BUOC: đề bài nhắc tới hình ("Quan sát hình dưới đây…"). HO_TRO: hình có thể bị bỏ khi thiếu chỗ, nên KHÔNG viết "quan sát hình" và lời đề vẫn đủ dữ kiện bằng chữ (ghi số đo, số liệu trong lời đề).',
+    '- Trả thêm trường "hinh": {"can": "BAT_BUOC" | "HO_TRO" | "KHONG", "kieu": "MINH_HOA" | "SO_DO" | "BANG" | "BIEU_DO" | "TIA_SO" | "LUOC_DO", "moTa": "mô tả thật cụ thể để vẽ: vật gì, bao nhiêu, xếp thế nào, nhãn, số đo"}. Khi "can" khác "KHONG": đề bài có một dòng riêng "[Hình 1]" ở chỗ đặt hình (thường ngay sau câu hỏi, trước các phương án). BAT_BUOC: đề bài nhắc tới hình ("Quan sát hình dưới đây…"). HO_TRO: hình có thể bị bỏ khi thiếu chỗ, nên KHÔNG viết "quan sát hình" và lời đề vẫn đủ dữ kiện bằng chữ (ghi số đo, số liệu trong lời đề).',
   ].join('\n');
 }
 
 /** Đọc đề xuất hình AI trả về. */
-export interface HinhDeXuat { can: MucCanHinh; kieu: 'MINH_HOA' | 'SO_DO' | 'BANG' | 'BIEU_DO' | 'TIA_SO'; moTa: string }
+export interface HinhDeXuat { can: MucCanHinh; kieu: 'MINH_HOA' | 'SO_DO' | 'BANG' | 'BIEU_DO' | 'TIA_SO' | 'LUOC_DO'; moTa: string }
 export function docHinhDeXuat(x: unknown): HinhDeXuat | null {
   if (!x || typeof x !== 'object') return null;
   const o = x as Record<string, unknown>;
   const can = o.can === 'BAT_BUOC' || o.can === 'HO_TRO' ? o.can : 'KHONG';
   if (can === 'KHONG') return null;
-  const kieu = (['MINH_HOA', 'SO_DO', 'BANG', 'BIEU_DO', 'TIA_SO'] as const).find((k) => k === o.kieu) ?? 'MINH_HOA';
+  const kieu = (['MINH_HOA', 'SO_DO', 'BANG', 'BIEU_DO', 'TIA_SO', 'LUOC_DO'] as const).find((k) => k === o.kieu) ?? 'MINH_HOA';
   const moTa = typeof o.moTa === 'string' ? o.moTa.replace(/\*\*/g, '').trim().slice(0, 800) : '';
   if (!moTa) return null;
   return { can, kieu, moTa };

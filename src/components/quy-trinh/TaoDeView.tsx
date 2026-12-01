@@ -36,6 +36,7 @@ import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
   chuCaiDapAnTN,
+  chiaDeuDapAn,
   chuanHoaDapAnDS,
   khoaThuocPhanTV,
   tongDiemHuongDanCham,
@@ -476,6 +477,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     let soDaSoan = 0;
     let soHoTro = (de.cau ?? []).filter((y) => (y.hinh ?? []).some((h) => h.anh) && !y.yeuCauHinh).length;
     const hoTro: string[] = [];
+    const daSoanKhoa = new Set<string>();
     setTaoDeAI({ dang: true, xong: 0, tong: ds.length, loi: [] });
     const soanMot = async (c: CauDe) => {
       const docHieu = laCauDocHieu(c);
@@ -530,6 +532,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === c.khoa ? { ...y, ...p } : y)) };
       suaCau(c.khoa, p);
       soDaSoan++;
+      daSoanKhoa.add(c.khoa);
     };
     // Soạn ba câu cùng lúc cho nhanh
     let i = 0;
@@ -541,6 +544,12 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         setTaoDeAI({ dang: true, xong, tong: ds.length, loi: [...loi] });
       }
     }));
+    // Đáp án trắc nghiệm luân phiên A, B, C, D, không dồn vào một chữ (thầy Khái yêu cầu 01/12/2026): chỉ đảo các câu AI vừa soạn
+    for (const [k, moi] of chiaDeuDapAn(deTam.cau, daSoanKhoa)) {
+      const p2: Partial<NoiDungCau> = { luaChon: moi.luaChon, dapAn: moi.dapAn };
+      deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === k ? { ...y, ...p2 } : y)) };
+      suaCau(k, p2);
+    }
     // Đề vượt số trang của tổ (Khoa học, LS&ĐL, Công nghệ 2 trang; Toán 3 trang): bỏ bớt hình hỗ trợ, giữ số trang (skill: "thiếu chỗ thì bỏ hình")
     if (maMon !== 'TIENG_VIET') {
       for (const k of [...hoTro].reverse()) {
@@ -675,6 +684,15 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     void taoDeBangAI().finally(() => dungLamNhanh(maMon, ky)).then(() => setLamNhanh(false));
   }, [lamNhanh, napXong, dangTai, loiTai, dacTaDangSua, dacTaBan, de, conTrong]);
 
+  // Nút "Chia đều đáp án A–D": dùng cho đề đã soạn trước đây hoặc sau khi thầy cô sửa tay
+  const soCauDaoDuoc = useMemo(() => (de ? chiaDeuDapAn(de.cau.filter((c) => trongPhan(c.khoa))).size : 0), [de]);
+  const chiaDeuDapAnCaDe = () => {
+    if (!de) return;
+    const doi = chiaDeuDapAn(de.cau.filter((c) => trongPhan(c.khoa)));
+    for (const [k, moi] of doi) suaCau(k, { luaChon: moi.luaChon, dapAn: moi.dapAn });
+    setThongBao(`Đã đảo phương án ${doi.size} câu để đáp án trắc nghiệm luân phiên A, B, C, D. Nội dung câu và đáp án không đổi. Thầy cô bấm Lưu để giữ.`);
+  };
+
   const thanhCongCu = de ? (<>
     {!nhung && <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Thanh hành động tạo đề">
       <button type="button" onClick={() => { setCheDo('soan'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`${nutCheDo(cheDo === 'soan')} whitespace-nowrap shrink-0`}>
@@ -684,6 +702,11 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         {taoDeAI?.dang ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Wand2 className="w-4 h-4 shrink-0" />}
         {taoDeAI?.dang ? `AI đang soạn… ${taoDeAI.xong}/${taoDeAI.tong}` : 'AI hỗ trợ tạo đề'}
       </button>
+      {soCauDaoDuoc > 0 && (
+        <button type="button" onClick={chiaDeuDapAnCaDe} className={`${nutPhu} whitespace-nowrap shrink-0`} title="Đảo thứ tự phương án để đáp án trắc nghiệm luân phiên A, B, C, D, không dồn vào một chữ">
+          <RefreshCw className="w-4 h-4 shrink-0" /> Chia đều đáp án A–D
+        </button>
+      )}
       <button type="button" disabled={dangGoiYNH || !conTrong} onClick={() => { setCheDo('soan'); void layGoiYNH(); }} className={`${nutPhu} whitespace-nowrap shrink-0`}>
         {dangGoiYNH ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Sparkles className="w-4 h-4 shrink-0" />} Lấy từ ngân hàng
       </button>
