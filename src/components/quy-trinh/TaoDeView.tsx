@@ -422,7 +422,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const doiChieuSach = async (c: CauDe): Promise<NonNullable<KetQuaSach['doi']> | null> => {
     setSach((g) => ({ ...g, [c.khoa]: { dang: 'doi' } }));
     const r = await goiJson<{ ketQua?: NonNullable<KetQuaSach['doi']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/doi-chieu-sach', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), cau: { deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham } }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), cau: { deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham }, ...((laCauDocHieu(c) || dongDacTaCua(c).phanTV === 'docHieu') && de?.tiengViet?.baiDocHieu?.noiDung?.trim() ? { baiDoc: de.tiengViet.baiDocHieu } : {}) }),
     });
     if (!r.ok || !r.j.ketQua) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa đối chiếu được.', thieu: r.j.thieu } })); return null; }
     setSach((g) => ({ ...g, [c.khoa]: { doi: r.j.ketQua, thieu: r.j.thieu, trang: moTaTrang(r.j.khoang, r.j.trangDaDung) } }));
@@ -455,6 +455,9 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       doi: sach[c.khoa]?.doi,
       loiMatrix: lech[c.khoa],
       chatLuong: chatLuong.filter((cb) => cb.khoa === c.khoa).map((cb) => cb.tomTat),
+      nhanXet: sach[c.khoa]?.doi?.nhanXet,
+      goiY: sach[c.khoa]?.doi?.goiY,
+      canCu: sach[c.khoa]?.trang,
     })));
   })() : null;
   /** Trước khi xuất hoặc gửi duyệt: còn câu cần xem thì hỏi lại thầy, thầy đồng ý mới đi tiếp. */
@@ -1066,7 +1069,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                         {sach[c.khoa]?.doi && (() => {
                           const d = sach[c.khoa]!.doi!;
                           const nhan = (v: string) => (v === 'co' ? 'Có' : v === 'khong' ? 'Không' : 'Chưa đủ căn cứ');
-                          const hang: [string, string, boolean][] = [['Trong phạm vi bài, trang đã học', d.trongPhamVi, true], ['Khớp nội dung sách', d.khopSach, true], ['Đáp án đúng theo sách', d.dapAnDung, true], ['Chép nguyên bài tập trong sách', d.chepNguyenSach, false]];
+                          const hang: [string, string, boolean][] = [['Đúng YCCĐ, đã học đến tuần kiểm tra', d.trongPhamVi, true], ['Đúng kiến thức sách (hoặc bài đọc)', d.khopSach, true], ['Đáp án, hướng dẫn chấm đúng', d.dapAnDung, true], ['Chép nguyên bài tập trong sách', d.chepNguyenSach, false]];
                           return (
                             <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 space-y-2">
                               <div className="text-xs font-semibold text-sky-900">Kết quả đối chiếu (AI chỉ gợi ý, thầy quyết định)</div>
@@ -1134,6 +1137,13 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                           <div className="flex-1 min-w-60">
                             <span className="font-medium text-slate-900">{v.cau} ({NHAN_MUC_RA_SOAT[v.mucDo]}):</span>{' '}
                             <span className="text-slate-800">{v.lyDo.join('; ')}</span>
+                            {(v.nhanXet.length > 0 || v.goiY || v.canCu) && (
+                              <div className="mt-1.5 space-y-0.5 border-l-2 border-amber-200 pl-2 text-xs text-slate-600">
+                                {v.nhanXet.map((x, i) => <div key={i}>• {x}</div>)}
+                                {v.goiY && <div>Gợi ý: {v.goiY}</div>}
+                                {v.canCu && <div className="text-slate-500">Căn cứ: {v.canCu}</div>}
+                              </div>
+                            )}
                           </div>
                           <button type="button" className={nutPhu} onClick={() => moCau(v.khoa)}>Sửa câu này</button>
                         </li>

@@ -29,6 +29,10 @@ export interface DauVaoRaSoatCau {
   loiMatrix?: string[];
   /** Các cảnh báo chất lượng gắn với câu. */
   chatLuong?: string[];
+  /** Nhận xét, gợi ý sửa và căn cứ (trang sách) AI trả về khi đối chiếu. */
+  nhanXet?: string[];
+  goiY?: string;
+  canCu?: string;
 }
 
 export interface VanDeRaSoat {
@@ -36,6 +40,9 @@ export interface VanDeRaSoat {
   cau: string;
   mucDo: Exclude<MucRaSoat, 'DAT'>;
   lyDo: string[];
+  nhanXet: string[];
+  goiY?: string;
+  canCu?: string;
 }
 
 export interface TongHopRaSoat {
@@ -50,25 +57,27 @@ export interface TongHopRaSoat {
   danhSach: VanDeRaSoat[];
 }
 
-/** Kết luận từng tiêu chí đối chiếu SGK → mức rà soát của câu. */
+/**
+ * Kết luận đối chiếu SGK → mức rà soát của câu.
+ * - "Cần sửa" chỉ khi nội dung sai kiến thức sách hoặc đáp án sai: hai lỗi này làm học sinh mất điểm oan.
+ * - Ngoài phạm vi, chép sách, chưa đủ căn cứ: "cần xem" hoặc "chưa đủ căn cứ" để thầy tự quyết.
+ */
 export function danhGiaDoiChieu(d: DoiChieuRaSoat): { mucDo: MucRaSoat; lyDo: string[] } {
   const canSua: string[] = [];
   const canXem: string[] = [];
   const chuaCanCu: string[] = [];
 
-  const xet = (v: string, dat: string, khong: string) => {
-    if (v === 'khong') canSua.push(khong);
-    else if (v === 'khong_du_can_cu') chuaCanCu.push(dat);
-  };
-  xet(d.trongPhamVi, 'Trong phạm vi bài, trang đã học', 'Có thể nằm ngoài phạm vi bài, trang đã học');
-  xet(d.khopSach, 'Khớp nội dung sách', 'Chưa khớp nội dung sách');
-  xet(d.dapAnDung, 'Đáp án đúng theo sách', 'Đáp án chưa đúng theo sách');
-
+  if (d.khopSach === 'khong') canSua.push('Nội dung chưa khớp kiến thức trong sách');
+  if (d.dapAnDung === 'khong') canSua.push('Đáp án hoặc hướng dẫn chấm chưa đúng');
+  if (d.trongPhamVi === 'khong') canXem.push('Có thể vượt yêu cầu cần đạt hoặc chưa học đến tuần kiểm tra');
   if (d.chepNguyenSach === 'co') canXem.push('Câu gần như chép nguyên bài tập trong sách');
+  if (d.dapAnDung === 'khong_du_can_cu') chuaCanCu.push('chưa kiểm được đáp án');
+  if (d.khopSach === 'khong_du_can_cu') chuaCanCu.push('chưa đủ chữ trang sách để so kiến thức');
+  if (d.trongPhamVi === 'khong_du_can_cu') chuaCanCu.push('chưa xác định được phạm vi');
 
   if (canSua.length) return { mucDo: 'CAN_SUA', lyDo: [...canSua, ...canXem] };
   if (canXem.length) return { mucDo: 'CAN_XEM', lyDo: canXem };
-  if (chuaCanCu.length) return { mucDo: 'CHUA_DU_CAN_CU', lyDo: chuaCanCu.map((x) => `Chưa đủ căn cứ để kết luận: ${x.toLowerCase()}`) };
+  if (chuaCanCu.length) return { mucDo: 'CHUA_DU_CAN_CU', lyDo: [`AI ${chuaCanCu.join(', ')}`] };
   return { mucDo: 'DAT', lyDo: [] };
 }
 
@@ -107,7 +116,7 @@ export function tongHopRaSoat(dauVao: DauVaoRaSoatCau[]): TongHopRaSoat {
     else if (mucDo === 'CHUA_DOI_CHIEU') dem.chuaDoiChieu++;
     else dem.chuaDuCanCu++;
 
-    if (mucDo !== 'DAT') danhSach.push({ khoa: c.khoa, cau: c.cau, mucDo, lyDo: [...new Set(lyDo)] });
+    if (mucDo !== 'DAT') danhSach.push({ khoa: c.khoa, cau: c.cau, mucDo, lyDo: [...new Set(lyDo)], nhanXet: c.nhanXet ?? [], goiY: c.goiY || undefined, canCu: c.canCu || undefined });
   }
 
   const coCanXacNhan = danhSach.length > 0;

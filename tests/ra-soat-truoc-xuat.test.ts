@@ -11,11 +11,21 @@ describe('danhGiaDoiChieu', () => {
   it('cần sửa khi đáp án sai theo sách, kèm lý do', () => {
     const kq = danhGiaDoiChieu({ ...DAT, dapAnDung: 'khong' });
     expect(kq.mucDo).toBe('CAN_SUA');
-    expect(kq.lyDo).toContain('Đáp án chưa đúng theo sách');
+    expect(kq.lyDo).toContain('Đáp án hoặc hướng dẫn chấm chưa đúng');
   });
 
-  it('cần sửa khi câu nằm ngoài phạm vi bài đã học', () => {
-    expect(danhGiaDoiChieu({ ...DAT, trongPhamVi: 'khong' }).mucDo).toBe('CAN_SUA');
+  it('ngoài phạm vi chỉ là cần xem, không phải cần sửa', () => {
+    expect(danhGiaDoiChieu({ ...DAT, trongPhamVi: 'khong' }).mucDo).toBe('CAN_XEM');
+  });
+
+  it('cần sửa khi nội dung sai kiến thức sách', () => {
+    expect(danhGiaDoiChieu({ ...DAT, khopSach: 'khong' }).mucDo).toBe('CAN_SUA');
+  });
+
+  it('chưa đủ căn cứ về phạm vi nhưng đáp án đúng: chỉ báo chưa đủ căn cứ', () => {
+    const kq = danhGiaDoiChieu({ ...DAT, trongPhamVi: 'khong_du_can_cu' });
+    expect(kq.mucDo).toBe('CHUA_DU_CAN_CU');
+    expect(kq.lyDo[0]).toMatch(/phạm vi/);
   });
 
   it('cần xem lại khi câu gần như chép nguyên bài tập trong sách', () => {
@@ -60,6 +70,11 @@ describe('tongHopRaSoat', () => {
     expect(tong.coCanXacNhan).toBe(true);
   });
 
+  it('mang theo nhận xét, gợi ý và căn cứ của AI để thầy tự phán đoán', () => {
+    const tong = tongHopRaSoat([{ khoa: 'a', cau: 'Câu 1', doi: { ...DAT, dapAnDung: 'khong' }, nhanXet: ['Tính lại được 1 250, không phải 1 205.'], goiY: 'Sửa đáp án C.', canCu: 'SGK tập 2 tr. 45' }]);
+    expect(tong.danhSach[0]).toMatchObject({ nhanXet: ['Tính lại được 1 250, không phải 1 205.'], goiY: 'Sửa đáp án C.', canCu: 'SGK tập 2 tr. 45' });
+  });
+
   it('đếm đúng từng nhóm khi trộn nhiều trường hợp', () => {
     const tong = tongHopRaSoat([
       { khoa: 'a', cau: 'Câu 1', doi: DAT },
@@ -70,5 +85,23 @@ describe('tongHopRaSoat', () => {
     ]);
     expect(tong).toMatchObject({ tong: 5, dat: 1, canSua: 1, canXem: 1, chuaDuCanCu: 1, chuaDoiChieu: 1 });
     expect(tomTatRaSoat(tong)).toMatch(/1 câu cần sửa, 1 câu cần xem lại/);
+  });
+});
+
+describe('lời nhắc đối chiếu', () => {
+  it('đưa phạm vi chương trình vào và không đòi câu in y trong trang sách', async () => {
+    const { loiNhacDoiChieu, HE_THONG_DOI_CHIEU_SACH } = await import('@/core/chuong-trinh/sach');
+    const t = loiNhacDoiChieu({ tenMon: 'Toán', dang: 'NLC', hinhThuc: 'TN', muc: 2, diem: 0.5, yccd: 'Cộng số có nhiều chữ số', baiHoc: 'Phép cộng', trangSgk: 'tr. 20', maMon: 'TOAN', ky: 'CUOI_NAM', deBai: '12 345 + 4 321 = ?' }, { sgk: 'SGK tr. 20 ...', sgv: '' }, { chuongTrinh: 'Đã học đến tuần 34: ...' });
+    expect(t).toContain('PHẠM VI CHƯƠNG TRÌNH ĐÃ HỌC ĐẾN TUẦN KIỂM TRA');
+    expect(t).toContain('không cần in y trong trang này');
+    expect(HE_THONG_DOI_CHIEU_SACH).toMatch(/đổi số liệu, tình huống/);
+  });
+
+  it('câu đọc hiểu đối chiếu với bài đọc của đề, không dùng trang SGK', async () => {
+    const { loiNhacDoiChieu, HE_THONG_DOI_CHIEU_DOC_HIEU } = await import('@/core/chuong-trinh/sach');
+    const t = loiNhacDoiChieu({ tenMon: 'Tiếng Việt', dang: 'NLC', hinhThuc: 'TN', muc: 1, diem: 0.5, yccd: 'Nhận biết chi tiết', baiHoc: '', trangSgk: '', maMon: 'TIENG_VIET', ky: 'CUOI_NAM', phanTV: 'docHieu', deBai: 'Bạn nhỏ đi đâu?' }, { sgk: 'SGK tr. 99', sgv: '' }, { baiDoc: { tieuDe: 'Mùa nước nổi', noiDung: 'Bạn nhỏ theo ba đi thăm ruộng.' } });
+    expect(t).toContain('BÀI ĐỌC HIỂU CỦA ĐỀ');
+    expect(t).not.toContain('SGK tr. 99');
+    expect(HE_THONG_DOI_CHIEU_DOC_HIEU).toMatch(/KHÔNG lấy trong SGK/);
   });
 });

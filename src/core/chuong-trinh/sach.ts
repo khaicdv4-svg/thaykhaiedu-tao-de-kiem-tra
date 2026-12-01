@@ -138,13 +138,26 @@ Quy tắc bắt buộc:
 - Chỉ trả về MỘT khối JSON, không lời dẫn: {"deBai": string, "luaChon": string[], "dapAn": string, "huongDanCham": string, "khongDuCanCu": boolean, "ghiChu": string, "hinh": {"can": "BAT_BUOC"|"HO_TRO"|"KHONG", "kieu": string, "moTa": string}}.
   luaChon: 4 phương án (NLC) hoặc các ý (Đúng sai) hoặc [] cho dạng khác. huongDanCham: cách cho điểm từng ý (không diễn giải từng bước tính) cho câu tự luận, "" cho trắc nghiệm. hinh: chỉ ghi khi yêu cầu có mục HÌNH MINH HOẠ; không cần hình thì {"can": "KHONG"}.`;
 
-export const HE_THONG_DOI_CHIEU_SACH = `Bạn là giáo viên tiểu học Việt Nam kiểm tra MỘT câu của đề kiểm tra lớp 4 so với sách giáo khoa.
+export const HE_THONG_DOI_CHIEU_SACH = `Bạn là giáo viên tiểu học Việt Nam kiểm tra MỘT câu của đề kiểm tra lớp 4 so với sách giáo khoa và chương trình.
 Quy tắc bắt buộc:
-- Chỉ căn cứ vào các trang sách được cung cấp ("SGK", "SGV") và yêu cầu cần đạt. Nếu các trang không đủ căn cứ cho một mục, ghi "khong_du_can_cu", KHÔNG đoán.
-- Kiểm tra: (1) nội dung câu có nằm trong phạm vi bài và trang đã cho không; (2) kiến thức, số liệu, tên riêng, định nghĩa trong câu có khớp sách không; (3) đáp án của giáo viên có đúng không (Toán: tính lại); (4) câu có chép nguyên bài tập, câu hỏi hoặc đoạn văn trong sách không.
-- Ở mỗi nhận xét nêu rõ trang sách làm căn cứ. Ngắn gọn, không văn máy, không dùng Markdown.
+- Căn cứ: các trang sách được cung cấp ("SGK", "SGV"), yêu cầu cần đạt và PHẠM VI CHƯƠNG TRÌNH đã học đến tuần kiểm tra (nếu có). Không đoán; thiếu căn cứ thật sự mới ghi "khong_du_can_cu".
+- (1) trongPhamVi: câu có đúng yêu cầu cần đạt và thuộc nội dung học sinh đã học đến tuần kiểm tra không. KHÔNG đòi câu phải in y trong trang sách: đổi số liệu, tình huống, tên người, cách hỏi là bình thường và vẫn tính là "co". Chỉ ghi "khong" khi câu dùng kiến thức chưa học hoặc vượt yêu cầu cần đạt (ví dụ kiến thức lớp 5, bài sau tuần kiểm tra).
+- (2) khopSach: kiến thức, số liệu thật, tên riêng, định nghĩa, sự kiện trong câu có đúng với sách không. Số liệu giáo viên tự đặt cho bài toán không phải là sai sách.
+- (3) dapAnDung: đáp án và hướng dẫn chấm của giáo viên có đúng không. Toán: tự tính lại từng bước. Trắc nghiệm: chỉ một phương án đúng.
+- (4) chepNguyenSach: câu có chép nguyên bài tập, câu hỏi hoặc đoạn văn trong sách không (giống gần hết chữ và số liệu).
+- Mỗi nhận xét nêu rõ căn cứ (trang sách, tuần, yêu cầu cần đạt). Ngắn gọn, không văn máy, không dùng Markdown.
 - KHÔNG sửa đề, KHÔNG đổi đáp án. Chỉ nhận xét và gợi ý để giáo viên quyết định.
 - Chỉ trả về MỘT khối JSON, không lời dẫn: {"trongPhamVi": "co"|"khong"|"khong_du_can_cu", "khopSach": "co"|"khong"|"khong_du_can_cu", "dapAnDung": "co"|"khong"|"khong_du_can_cu", "chepNguyenSach": "co"|"khong"|"khong_du_can_cu", "nhanXet": string[], "goiY": string}.`;
+
+/** Câu đọc hiểu Tiếng Việt: căn cứ là bài đọc của đề (bài đọc theo quy định không lấy trong SGK). */
+export const HE_THONG_DOI_CHIEU_DOC_HIEU = `Bạn là giáo viên tiểu học Việt Nam kiểm tra MỘT câu đọc hiểu của đề Tiếng Việt lớp 4.
+Bài đọc của đề KHÔNG lấy trong SGK (đúng quy định của tổ), nên không đối chiếu với trang sách. Căn cứ là bài đọc được cung cấp và yêu cầu cần đạt.
+- (1) trongPhamVi: câu hỏi có dựa vào bài đọc và đúng yêu cầu cần đạt không.
+- (2) khopSach: chi tiết, tên nhân vật, sự việc nêu trong câu và các phương án có đúng với bài đọc không.
+- (3) dapAnDung: đáp án và hướng dẫn chấm có đúng theo bài đọc không; trắc nghiệm chỉ một phương án đúng. Câu mức 3 (liên hệ, nêu ý kiến) chấp nhận nhiều cách trả lời hợp lí.
+- (4) chepNguyenSach: luôn ghi "khong".
+- Mỗi nhận xét trích ngắn câu hoặc đoạn trong bài đọc làm căn cứ. Ngắn gọn, không dùng Markdown. KHÔNG sửa đề.
+- Chỉ trả về MỘT khối JSON, không lời dẫn: {"trongPhamVi": "co"|"khong"|"khong_du_can_cu", "khopSach": "co"|"khong"|"khong_du_can_cu", "dapAnDung": "co"|"khong"|"khong_du_can_cu", "chepNguyenSach": "khong", "nhanXet": string[], "goiY": string}.`;
 
 export interface CauChoAI {
   tenMon: string; dang: string | null; hinhThuc: string; muc: number; diem: number; yccd: string; baiHoc: string; trangSgk: string;
@@ -212,8 +225,13 @@ export function loiNhacSoanCau(c: CauChoAI, ngu: Pick<NguCanhSach, 'sgk' | 'sgv'
   return `${mota(c)}\n\nCác trang sách tra được theo bài, trang trong đặc tả:\n${ngu.sgk || '(không có trang SGK)'}\n${ngu.sgv ? `\n${ngu.sgv}` : ''}\n\nSoạn câu theo đúng yêu cầu trên.`;
 }
 
-export function loiNhacDoiChieu(c: CauChoAI, ngu: Pick<NguCanhSach, 'sgk' | 'sgv'>): string {
-  return `${mota(c)}\n\nCác trang sách tra được theo bài, trang trong đặc tả:\n${ngu.sgk || '(không có trang SGK)'}\n${ngu.sgv ? `\n${ngu.sgv}` : ''}\n\nĐối chiếu câu trên với sách.`;
+export function loiNhacDoiChieu(c: CauChoAI, ngu: Pick<NguCanhSach, 'sgk' | 'sgv'>, them: { chuongTrinh?: string; baiDoc?: { tieuDe?: string; tacGia?: string; noiDung?: string } | null } = {}): string {
+  const pv = them.chuongTrinh?.trim() ? `\n\nPHẠM VI CHƯƠNG TRÌNH ĐÃ HỌC ĐẾN TUẦN KIỂM TRA:\n${them.chuongTrinh.trim()}` : '';
+  if (them.baiDoc?.noiDung?.trim()) {
+    const b = them.baiDoc;
+    return `${mota(c)}\n\nBÀI ĐỌC HIỂU CỦA ĐỀ:\nTên bài: ${b.tieuDe ?? ''}${b.tacGia ? ` (${b.tacGia})` : ''}\n${b.noiDung!.slice(0, 6000)}\n\nĐối chiếu câu trên với bài đọc.`;
+  }
+  return `${mota(c)}\n\nCác trang sách tra được theo bài, trang trong đặc tả (chỉ là căn cứ kiến thức, câu không cần in y trong trang này):\n${ngu.sgk || '(không có trang SGK)'}\n${ngu.sgv ? `\n${ngu.sgv}` : ''}${pv}\n\nĐối chiếu câu trên với sách và chương trình.`;
 }
 
 function layJson(t: string): Record<string, unknown> | null {
