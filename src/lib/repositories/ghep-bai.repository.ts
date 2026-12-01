@@ -56,11 +56,30 @@ export async function ghepBaiTuDong(maMon: string, ky: string, d: DacTa, lopTruy
       ghiChuAI = e instanceof Error ? e.message : String(e);
     }
   } else ghiChuAI = tt.lyDo;
-  const soAI = chon.size;
+  let soAI = chon.size;
   for (const c of can) {
     if (chon.has(c.khoa)) continue;
     const u = chonBaiTheoTu(c, ungVien);
     if (u) chon.set(c.khoa, u);
+  }
+  // Kì học kì II (giữa HKII, cuối năm): ma trận của tổ có thể hỏi lại kiến thức học kì I (ví dụ Toán cuối năm hỏi góc nhọn, góc tù).
+  // Câu chưa tìm được bài trong học kì II thì tìm thêm trong cả năm, từ tuần 1 đến tuần kiểm tra (chạy thử 01/12/2026).
+  const conLai = can.filter((c) => !chon.has(c.khoa));
+  if (conLai.length && tuanTu > 1) {
+    const caNam = danhSachBaiUngVien(tiet, mucLuc, 1, tuanDen);
+    if (caNam.length > ungVien.length) {
+      if (tt.daCauHinh) {
+        try {
+          const kq = await goiAITheoViec('SOAN_DE', { heThong: HE_THONG_GHEP_BAI, noiDung: loiNhacGhepBai(TEN_MON[maMon] ?? maMon, conLai, caNam), toiDaToken: 60 * conLai.length + 300, timWeb: false, choToiDa: 90_000 });
+          for (const [k, u] of docKetQuaGhepBai(kq.traLoi, conLai, caNam)) { chon.set(k, u); soAI++; }
+        } catch { /* còn cách theo từ chung */ }
+      }
+      for (const c of conLai) {
+        if (chon.has(c.khoa)) continue;
+        const u = chonBaiTheoTu(c, caNam);
+        if (u) chon.set(c.khoa, u);
+      }
+    }
   }
   const ap = apDungGhepBai(d, chon);
   return { dacTa: ap.dacTa, soDong: ap.soDong, soAI, soTuKhoa: chon.size - soAI, tuanTu, tuanDen, ghiChuAI };

@@ -7,7 +7,7 @@
 export const HE_THONG_VE_HINH = `Bạn là họa sĩ vẽ hình minh họa cho đề kiểm tra tiểu học Việt Nam, vẽ bằng mã SVG.
 Quy tắc bắt buộc:
 - Chỉ vẽ phần hình mà đề bài cần cho học sinh nhìn. TUYỆT ĐỐI không vẽ hay đánh dấu đáp án, không viết đáp án vào hình.
-- Hình ĐEN TRẮNG vì đề in trắng đen: nền trắng (một rect trắng phủ toàn hình), nét đen vừa phải (stroke="#000", stroke-width="1.5", không đậm hơn). Mặc định KHÔNG tô nền (fill="none"); chỉ tô xám rất nhạt (#e6e6e6) khi đề thật sự cần phân biệt vùng (ví dụ phần tô màu của phân số). Không dùng màu khác.
+- Hình ĐEN TRẮNG vì đề in trắng đen: nền trắng (một rect trắng phủ toàn hình), nét đen vừa phải (stroke="#000", stroke-width="1.5", không đậm hơn). Mặc định KHÔNG tô nền (fill="none"); khi đề cần phân biệt vùng (phần tô màu của phân số, ô đã chọn) thì tô xám vừa #b5b5b5 cho rõ khi in trắng đen (không dùng xám rất nhạt, in ra sẽ mất). Không dùng màu khác.
 - Dùng viewBox="0 0 W H" với W không quá 480 và H không quá 300. Chữ, số, nhãn (A, B, C, D, 1, 2…) dùng font-family="Times New Roman" cỡ từ 16 trở lên.
 - Số lượng đồ vật trong hình phải ĐÚNG như đề bài (đề nói 5 quả táo thì vẽ đúng 5 quả). Xếp thẳng hàng, đều đặn, không chồng lên nhau.
 - Lớp 1-2: hình rất đơn giản, to, rõ, đồ vật quen thuộc (quả, hoa, con vật, hình khối cơ bản) vẽ bằng các hình cơ bản.
@@ -54,6 +54,18 @@ const NET_TOI_DA = 1.5;
 
 export interface KetQuaSvg { svg?: string; rong?: number; cao?: number; lyDo?: string }
 
+/** Màu tô nhạt (không phải trắng, không phải "none") đổi về xám #b5b5b5; màu khác giữ nguyên. */
+export function toXamRo(mau: string): string {
+  const m = mau.trim().toLowerCase();
+  const ten: Record<string, string> = { lightgray: '#d3d3d3', lightgrey: '#d3d3d3', gainsboro: '#dcdcdc', whitesmoke: '#f5f5f5', silver: '#c0c0c0', gray: '#808080', grey: '#808080' };
+  let hex = ten[m] ?? m;
+  if (/^#[0-9a-f]{3}$/.test(hex)) hex = `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`;
+  if (!/^#[0-9a-f]{6}$/.test(hex)) return mau;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const sang = 0.299 * r + 0.587 * g + 0.114 * b;
+  return sang >= 0.75 && sang < 0.97 ? '#b5b5b5' : mau;
+}
+
 const thoat = (t: string) => t.replace(/&(?!amp;|lt;|gt;|#\d+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Lấy khối <svg>…</svg> từ câu trả lời của AI rồi làm sạch. Trả lyDo khi AI từ chối hoặc mã SVG không dùng được. */
@@ -96,6 +108,8 @@ export function lamSachSvg(traLoi: string): KetQuaSvg {
         continue;
       }
       if (ten === 'svg' && (a[1] === 'width' || a[1] === 'height')) continue;
+      // Phần tô của hình (phân số…) AI hay tô xám quá nhạt, in trắng đen sẽ mất: đổi về xám vừa (chạy thử 01/12/2026, câu phân số)
+      if (a[1] === 'fill') { tt += ` fill="${toXamRo(gt)}"`; continue; }
       if (ten === 'svg' && a[1] === 'viewBox') viewBox = gt.trim().split(/[\s,]+/).map(Number);
       tt += ` ${a[1]}="${gt}"`;
     }

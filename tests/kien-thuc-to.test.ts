@@ -43,3 +43,17 @@ describe('Kiến thức tổ khối 4 chuyển từ skill vào lời nhắc AI',
     expect(phanTichDiemHuongDan('Bài toán', h, 1.5)?.trangThai).toBe('HOP_LE');
   });
 });
+
+describe('Hình in trắng đen', () => {
+  it('phần tô xám quá nhạt đổi về xám vừa, trắng và none giữ nguyên', async () => {
+    const { toXamRo, lamSachSvg } = await import('@/core/de/ve-hinh');
+    expect(toXamRo('#e6e6e6')).toBe('#b5b5b5');
+    expect(toXamRo('#eee')).toBe('#b5b5b5');
+    expect(toXamRo('lightgray')).toBe('#b5b5b5');
+    expect(toXamRo('#ffffff')).toBe('#ffffff');
+    expect(toXamRo('none')).toBe('none');
+    expect(toXamRo('#000')).toBe('#000');
+    const kq = lamSachSvg('<svg viewBox="0 0 100 50"><rect x="0" y="0" width="50" height="50" fill="#f0f0f0" stroke="#000"/></svg>');
+    expect(kq.svg).toContain('fill="#b5b5b5"');
+  });
+});
