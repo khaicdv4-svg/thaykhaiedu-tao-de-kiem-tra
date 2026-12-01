@@ -57,3 +57,19 @@ describe('Hình in trắng đen', () => {
     expect(kq.svg).toContain('fill="#b5b5b5"');
   });
 });
+
+describe('Chạy thử LS&ĐL Cuối năm', () => {
+  it('đáp án Đúng/Sai AI ghi "a) Đ; b) S…" được hiểu là ĐSĐS', async () => {
+    const { chuanHoaDapAnDS } = await import('@/core/de/de');
+    expect(chuanHoaDapAnDS('a) Đ; b) S; c) Đ; d) S')).toBe('ĐSĐS');
+    expect(chuanHoaDapAnDS('ĐSĐS')).toBe('ĐSĐS');
+    expect(chuanHoaDapAnDS('Đúng, Sai, Đúng, Sai')).toBe('ĐSĐS');
+    expect(chuanHoaDapAnDS('Đ, S, S, Đ')).toBe('ĐSSĐ');
+  });
+  it('"làm bảng giới thiệu", "bảng thông tin" không bị báo là bảng kèm đề', async () => {
+    const { nhacHinhHoacBang } = await import('@/core/de/de');
+    expect(nhacHinhHoacBang('Lớp 4A làm bảng giới thiệu bốn dân tộc ở Nam Bộ.')).toBe(false);
+    expect(nhacHinhHoacBang('Lớp em làm bảng thông tin về truyền thống yêu nước.')).toBe(false);
+    expect(nhacHinhHoacBang('Dựa vào bảng số liệu dưới đây, em hãy cho biết…')).toBe(true);
+  });
+});

@@ -376,6 +376,17 @@ export function tachYTrongDeBai(deBai: string): DeBaiNhieuY | null {
   return { dau, y, datTinh: /đặt tính/i.test(dau) };
 }
 
+/**
+ * Đáp án câu Đúng/Sai về chuỗi "ĐSĐS". Nhận cả kiểu AI hay ghi: "a) Đ; b) S; c) Đ; d) S", "Đúng, Sai, Đúng, Sai".
+ * (Chạy thử 01/12/2026: đề LS&ĐL câu 5 bị báo lỗi vì đáp án ghi "a) Đ; b) S…".)
+ */
+export function chuanHoaDapAnDS(dapAn: string): string {
+  const t = (dapAn ?? '').normalize('NFC').toUpperCase();
+  if (/^[ĐS\s,;]*$/.test(t)) return t.replace(/[\s,;]/g, '');
+  const ds = [...t.matchAll(/(?:^|[\s;,:)(.])(ĐÚNG|SAI|Đ|S)(?=$|[\s;,.)])/g)].map((m) => (m[1] === 'SAI' || m[1] === 'S' ? 'S' : 'Đ'));
+  return ds.join('');
+}
+
 const THU_TU_PA: Record<string, number> = { 'nhất': 0, 'một': 0, 'hai': 1, 'ba': 2, 'tư': 3, 'bốn': 3 };
 
 /**
@@ -415,7 +426,7 @@ export function dapAnHienThi(c: CauDe): string {
     if (i < 0) return goc;
     return c.luaChon[i]?.trim() ? `${NHAN_LUA_CHON[i]}. ${c.luaChon[i]}` : NHAN_LUA_CHON[i];
   }
-  if (c.dang === 'DS') return Array.from(c.dapAn.replace(/[\s,;]/g, '').toUpperCase()).map((k, i) => `${(c.yNho ?? [])[i] ?? String.fromCharCode(97 + i)}) ${k === 'Đ' ? 'Đúng' : 'Sai'}`).join('; ');
+  if (c.dang === 'DS') return Array.from(chuanHoaDapAnDS(c.dapAn)).map((k, i) => `${(c.yNho ?? [])[i] ?? String.fromCharCode(97 + i)}) ${k === 'Đ' ? 'Đúng' : 'Sai'}`).join('; ');
   return c.dapAn;
 }
 
@@ -537,7 +548,7 @@ function kiemDinhMotCau(c: CauDe, lop?: number | null): string[] {
   } else if (c.dang === 'DS') {
     const soY = c.yNho?.length ?? c.luaChon.length;
     if (c.luaChon.length !== soY || c.luaChon.some((x) => !x.trim())) loi.push(`${t}: cần nội dung đủ ${soY} ý để chọn Đúng/Sai.`);
-    const kyTu = Array.from(c.dapAn.replace(/[\s,;]/g, '').toUpperCase());
+    const kyTu = Array.from(chuanHoaDapAnDS(c.dapAn));
     if (kyTu.length !== soY || kyTu.some((k) => k !== 'Đ' && k !== 'S')) loi.push(`${t}: đáp án cần ${soY} ký tự Đ hoặc S, ví dụ "ĐSĐS".`);
   } else if (c.dang === 'NOI') {
     const cap = c.luaChon.filter((x) => x.includes('::') && x.split('::').every((v) => v.trim()));
@@ -950,7 +961,10 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
  * "hình dạng" không tính. (Sửa 01/12/2026: chạy thử Công nghệ báo nhầm 5 câu.)
  */
 export function nhacHinhHoacBang(deBai: string): boolean {
-  const t = deBai.normalize('NFC').toLowerCase().replace(/mô hình|hình thức|hình dạng|hình ảnh trong đầu|địa hình|hình thành/g, ' ');
+  const t = deBai.normalize('NFC').toLowerCase()
+    .replace(/mô hình|hình thức|hình dạng|hình ảnh trong đầu|địa hình|hình thành/g, ' ')
+    // "làm bảng giới thiệu", "bảng thông tin", "bảng lớp": tấm bảng trong tình huống, không phải bảng số liệu kèm đề
+    .replace(/(làm|viết lên|treo|dán lên)\s+(một\s+)?(tấm\s+)?bảng|bảng\s+(thông tin|giới thiệu|tin|lớp|tên|đen|phụ|con)/g, ' ');
   return /(^|[^\p{L}])(hình|bảng|biểu đồ|sơ đồ|lược đồ|bản đồ)(?![\p{L}])/u.test(t);
 }
 

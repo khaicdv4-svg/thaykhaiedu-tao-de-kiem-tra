@@ -148,6 +148,7 @@ export function quyTacHinh(c: CauKhung): string {
     'Phép thử: bỏ hình đi, học sinh có còn làm đúng việc mà YCCĐ cần đánh giá không? Không còn làm được thì hình BAT_BUOC; hình giúp hiểu tình huống nhanh hơn, bớt chữ thì HO_TRO; câu chữ đã đủ thì KHONG.',
     'Hình phải phục vụ câu hỏi, KHÔNG để trang trí (không nhân vật hoạt hình, tranh nền, khung màu). Hình không được lộ đáp án: không ghi tên đáp án lên hình, dùng nhãn trung tính A, B, C, D hoặc 1, 2, 3; câu hỏi trình tự thì không đánh số bước trên hình.',
     'Hình nét đen trên nền trắng (đề in trắng đen), đơn giản, một hình mỗi câu. Số đo, số liệu ghi trên hình phải khớp đề bài và đáp án.',
+    'Câu không kèm hình thì KHÔNG nhắc tới hình, lược đồ, bản đồ, bảng (không viết "Em hãy nhớ lại lược đồ…", "Khi xác định trên lược đồ…"); hỏi thẳng bằng lời.',
   ];
   let mon: string[] = [];
   if (c.maMon === 'TOAN') {

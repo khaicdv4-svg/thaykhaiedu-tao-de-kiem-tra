@@ -36,6 +36,7 @@ import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
 import {
   NHAN_LUA_CHON,
   chuCaiDapAnTN,
+  chuanHoaDapAnDS,
   khoaThuocPhanTV,
   tongDiemHuongDanCham,
   nhanLuaChonTheoLop,
@@ -500,7 +501,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       // Trắc nghiệm: AI hay ghi đáp án bằng nội dung phương án hoặc "… (phương án thứ hai)"; đổi về chữ cái A–D
       const dapAnAI = x.dapAn || c.dapAn;
       const chuCai = chuCaiDapAnTN({ dapAn: dapAnAI, luaChon: lc.length ? lc : c.luaChon, dang: c.dang, hinhThuc: c.hinhThuc });
-      let p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: chuCai ?? dapAnAI, ...(x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
+      let p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: chuCai ?? (c.dang === 'DS' && chuanHoaDapAnDS(dapAnAI).length === (c.yNho?.length || lc.length) ? chuanHoaDapAnDS(dapAnAI) : dapAnAI), ...(x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
       if (c.yeuCauHinh) {
         try {
           const ve = await veHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
