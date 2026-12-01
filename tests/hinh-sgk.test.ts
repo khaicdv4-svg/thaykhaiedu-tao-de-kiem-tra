@@ -48,3 +48,33 @@ describe('tìm trang sách để cắt hình', () => {
     expect(tapTheoTuan(5)).toBe(1);
   });
 });
+
+describe('AI tự tìm hình trong trang SGK', () => {
+  it('đọc kết quả hợp lệ: khung, vùng che, nhãn', async () => {
+    const { docKetQuaTimHinh } = await import('@/core/de/hinh-sgk');
+    const kq = docKetQuaTimHinh('```json\n{"coHinh": true, "trang": 66, "khung": [120, 300, 880, 760], "che": [[400, 420, 520, 450]], "nhan": [{"x": 450, "y": 500, "chu": "A"}, {"x": 1, "y": 1, "chu": "vùng"}], "lyDo": "Lược đồ tự nhiên vùng Bắc Trung Bộ"}\n```', [65, 66, 67]);
+    expect(kq).toMatchObject({ coHinh: true, trang: 66, khung: [120, 300, 880, 760], che: [[400, 420, 520, 450]], nhan: [{ x: 450, y: 500, chu: 'A' }] });
+  });
+
+  it('trang không nằm trong các trang đã gửi hoặc khung quá nhỏ: coi như không có hình', async () => {
+    const { docKetQuaTimHinh } = await import('@/core/de/hinh-sgk');
+    expect(docKetQuaTimHinh('{"coHinh": true, "trang": 99, "khung": [0,0,500,500]}', [65, 66])?.coHinh).toBe(false);
+    expect(docKetQuaTimHinh('{"coHinh": true, "trang": 65, "khung": [10,10,20,20]}', [65, 66])?.coHinh).toBe(false);
+    expect(docKetQuaTimHinh('{"coHinh": false, "lyDo": "Sách không có hình"}', [65])).toMatchObject({ coHinh: false, lyDo: 'Sách không có hình' });
+  });
+
+  it('đổi toạ độ thang 0–1000 sang điểm ảnh, nới lề mà không ra ngoài trang', async () => {
+    const { khungTuThang } = await import('@/core/utils/cat-hinh-sgk');
+    expect(khungTuThang([100, 200, 600, 700], 1000, 2000)).toEqual({ x: 100, y: 400, w: 500, h: 1000 });
+    const k = khungTuThang([0, 0, 1000, 1000], 1641, 2304, 0.015);
+    expect(k).toEqual({ x: 0, y: 0, w: 1641, h: 2304 });
+  });
+
+  it('lời nhắc ghi đủ số trang, câu hỏi và hình cần có', async () => {
+    const { loiNhacTimHinh, HE_THONG_TIM_HINH_SGK } = await import('@/core/de/hinh-sgk');
+    const t = loiNhacTimHinh({ tenMon: 'Lịch sử và Địa lí', deBai: 'Quan sát [Hình 1], vùng A là vùng nào?', luaChon: [], moTa: 'Lấy từ SGK: lược đồ tự nhiên vùng Bắc Trung Bộ, trang 66', trangs: [65, 66, 67, 68] });
+    expect(t).toContain('SGK trang 65, 66, 67, 68');
+    expect(t).toContain('lược đồ tự nhiên');
+    expect(HE_THONG_TIM_HINH_SGK).toMatch(/Hoàng Sa, Trường Sa/);
+  });
+});

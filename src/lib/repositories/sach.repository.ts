@@ -94,7 +94,7 @@ async function trangCuaSach(supabase: any, sachId: string, tuPdf?: number, denPd
 }
 
 /** Mã môn của Xưởng → tiền tố mã môn trong kho SGK chung (PPCT HUB). */
-const MON_KHO_CHUNG: Record<string, string> = {
+export const MON_KHO_CHUNG: Record<string, string> = {
   TOAN: 'subj-toan',
   TIENG_VIET: 'subj-tv',
   KHOA_HOC: 'subj-kh',
@@ -349,4 +349,34 @@ export async function nguCanhBaiViet(mon: string, lop: number, tuanDen: number, 
   } catch {
     return rong;
   }
+}
+
+export interface AnhTrangSgk { trang: number; base64: string; rong: number; cao: number }
+
+/**
+ * Ảnh các trang SGK trong kho SGK chung (bucket sgk-pages, bảng sgk_books / sgk_pages).
+ * Trang sách in → trang PDF bằng cộng printed_page_offset. Không có sách hoặc ảnh thì trả mảng rỗng.
+ */
+export async function layAnhTrangSgk(mon: string, lop: number, tap: number | null, tu: number, den: number, toiDa = 4): Promise<AnhTrangSgk[]> {
+  const { supabase } = await layNguoiDung();
+  const goc = MON_KHO_CHUNG[mon];
+  if (!goc) return [];
+  let q = supabase.from('sgk_books').select('id, volume, printed_page_offset').eq('subject_id', `${goc}${lop}`).eq('grade', lop).neq('status', 'NGUNG_DUNG');
+  if (tap !== null) q = q.or(`volume.eq.${tap},volume.is.null`);
+  const { data: sach } = await q.order('volume');
+  const ds = (sach ?? []) as { id: string; volume: number | null; printed_page_offset: number | null }[];
+  // Môn chỉ có một tập (LS&ĐL, Khoa học, Công nghệ): dùng cuốn duy nhất
+  const cuon = ds.find((b) => b.volume === tap) ?? (ds.length === 1 ? ds[0] : undefined);
+  if (!cuon) return [];
+  const lech = cuon.printed_page_offset ?? 0;
+  const trangs = Array.from({ length: Math.max(0, Math.min(den, tu + toiDa - 1) - tu + 1) }, (_, i) => tu + i);
+  if (!trangs.length) return [];
+  const { data: hang } = await supabase.from('sgk_pages').select('pdf_page, storage_path, width, height').eq('book_id', cuon.id).in('pdf_page', trangs.map((t) => t + lech));
+  const kq: AnhTrangSgk[] = [];
+  for (const h of ((hang ?? []) as { pdf_page: number; storage_path: string; width: number; height: number }[]).sort((a, b) => a.pdf_page - b.pdf_page)) {
+    const { data: tep } = await supabase.storage.from('sgk-pages').download(h.storage_path);
+    if (!tep) continue;
+    kq.push({ trang: h.pdf_page - lech, base64: Buffer.from(await tep.arrayBuffer()).toString('base64'), rong: h.width, cao: h.height });
+  }
+  return kq;
 }

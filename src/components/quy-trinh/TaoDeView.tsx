@@ -18,6 +18,7 @@ import { NganHangCauHoi } from '@/components/de/NganHangCauHoi';
 import { VietLaiCauAI } from '@/components/de/VietLaiCauAI';
 import { LayHinhTuSgk } from '@/components/de/LayHinhTuSgk';
 import { LY_DO_KHONG_VE_BAN_DO, laHinhAIVe, laHinhBanDo } from '@/core/de/hinh-sgk';
+import { hinhTuKetQuaTim } from '@/core/utils/cat-hinh-sgk';
 import { goiYTuNganHang, type GoiYMotCau } from '@/core/de/goi-y-ngan-hang';
 import { demSoCauDacTa, TEN_KIEU_HINH } from '@/core/dac-ta/dac-ta';
 import { svgSangHinh } from '@/core/utils/anh-de';
@@ -475,10 +476,34 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     // Đặc tả yêu cầu hình mà câu chưa có hình (hoặc vừa xóa hình cũ): AI vẽ lại theo đề bài mới
     if (c.yeuCauHinh && !(c.hinh ?? []).some((h) => h.anh)) {
       try {
-        const ve = await veHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
+        const ve = await layHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
         if (ve.p) suaCau(c.khoa, { ...p, ...ve.p });
       } catch { /* chưa vẽ được thì câu vẫn dùng được */ }
     }
+  };
+
+  /**
+   * Hình cho câu, tự động theo quy định của tổ: trước hết AI tìm hình trong trang SGK của bài và cắt sẵn
+   * (che chữ lộ đáp án, ghi nhãn A, B, C). Sách không có hình phù hợp: bản đồ, lược đồ thì để trống, nhắc thầy;
+   * hình khác thì AI vẽ.
+   */
+  const layHinhTuDong = async (c: CauDe, deBai: string, luaChon: string[], moTa: string, kieuAI?: string): Promise<{ p?: Partial<NoiDungCau>; loi?: string; canSgk?: boolean }> => {
+    const kieu = c.yeuCauHinh?.kieu ?? kieuAI;
+    if (!kieu || kieu === 'PHUONG_AN' || (c.hinh ?? []).some((h) => h.anh)) return {};
+    const moTaHinh = moTa || c.yeuCauHinh?.moTa || '';
+    const d = dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa);
+    try {
+      const r = await goiJson<{ coHinh?: boolean; anh?: string; trang?: number; khung?: [number, number, number, number]; che?: [number, number, number, number][]; nhan?: { x: number; y: number; chu: string }[]; lyDo?: string }>('/api/de-kiem-tra/hinh-sgk', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mon: maMon, dong: { baiHoc: d?.baiHoc ?? '', trangSgk: d?.trangSgk ?? '', tuan: d?.tuan ?? null }, deBai, luaChon, moTa: moTaHinh }),
+      });
+      if (r.ok && r.j.coHinh && r.j.anh && r.j.khung && r.j.trang) {
+        const h = await hinhTuKetQuaTim({ anh: r.j.anh, trang: r.j.trang, khung: r.j.khung, che: r.j.che ?? [], nhan: r.j.nhan ?? [], lyDo: r.j.lyDo });
+        const coKhung = soKhungTrongDeBai(deBai).includes(1);
+        return { p: { hinh: [h], deBai: coKhung ? deBai : chenKhungVaoDeBai(deBai, 1) } };
+      }
+    } catch { /* chưa lấy được từ SGK: xử lí như sách không có hình */ }
+    return veHinhTuDong(c, deBai, luaChon, moTaHinh, kieu);
   };
 
   /**
@@ -549,9 +574,9 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       let p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: chuCai ?? (c.dang === 'DS' && chuanHoaDapAnDS(dapAnAI).length === (c.yNho?.length || lc.length) ? chuanHoaDapAnDS(dapAnAI) : dapAnAI), ...(x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
       if (c.yeuCauHinh) {
         try {
-          const ve = await veHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
+          const ve = await layHinhTuDong(c, x.deBai, lc, x.moTaHinh ?? '');
           if (ve.p) p = { ...p, ...ve.p };
-          else if (ve.canSgk) loi.push(`${nhanCau(c)}: câu cần lược đồ, bản đồ. AI không vẽ bản đồ; thầy cô bấm "Lấy hình từ SGK" ở câu này.`);
+          else if (ve.canSgk) loi.push(`${nhanCau(c)}: sách không có lược đồ, bản đồ hợp với câu này (AI không tự vẽ bản đồ). Thầy cô bấm "Cắt hình từ SGK" ở câu này hoặc đổi câu hỏi.`);
           else if (ve.loi) loi.push(`${nhanCau(c)}: đã soạn câu nhưng ${ve.loi.charAt(0).toLowerCase()}${ve.loi.slice(1)}. Câu vẫn dùng được, thầy cô dán hình vào bản Word sau khi xuất.`);
         } catch (e) { loi.push(`${nhanCau(c)}: đã soạn câu nhưng chưa vẽ được hình (${e instanceof Error ? e.message : String(e)}).`); }
       } else if (x.hinhDeXuat && !(c.hinh ?? []).some((h) => h.anh)) {
@@ -563,9 +588,9 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         let daVe = false;
         if (duocVe) {
           try {
-            const ve = await veHinhTuDong(c, x.deBai, lc, hd.moTa, hd.kieu);
+            const ve = await layHinhTuDong(c, x.deBai, lc, hd.moTa, hd.kieu);
             if (ve.p) { p = { ...p, ...ve.p }; daVe = true; if (hd.can === 'HO_TRO') hoTro.push(c.khoa); }
-            else if (ve.canSgk && hd.can === 'BAT_BUOC') loi.push(`${nhanCau(c)}: câu cần lược đồ, bản đồ. AI không vẽ bản đồ; thầy cô bấm "Lấy hình từ SGK" ở câu này.`);
+            else if (ve.canSgk && hd.can === 'BAT_BUOC') loi.push(`${nhanCau(c)}: sách không có lược đồ, bản đồ hợp với câu này (AI không tự vẽ bản đồ). Thầy cô bấm "Cắt hình từ SGK" ở câu này hoặc đổi câu hỏi.`);
             else if (ve.loi && hd.can === 'BAT_BUOC') loi.push(`${nhanCau(c)}: câu cần hình nhưng ${ve.loi.charAt(0).toLowerCase()}${ve.loi.slice(1)}. Thầy cô vẽ lại hình ở câu này.`);
           } catch { /* chưa vẽ được: xử lí như không có hình */ }
         }
@@ -615,6 +640,18 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setThongBao(daSoan
       ? `AI đã soạn ${daSoan}/${ds.length} câu cùng đáp án và đã lưu bản nháp.${ds.length - daSoan ? ` Còn ${ds.length - daSoan} câu chưa soạn được (xem danh sách bên dưới).` : ''}${loi.length > ds.length - daSoan ? ' Có câu đã soạn nhưng chưa vẽ được hình (xem bên dưới).' : ''} ${soLech ? `Có ${soLech} câu cần xem lại (đánh dấu đỏ ở màn Xem đề).` : ''} Thầy cô xem lại cả đề, bấm "Sửa câu này" ở câu cần sửa, xem đúng rồi xuất Word.`
       : 'AI chưa soạn được câu nào. Xem lí do bên dưới.');
+  };
+
+  /** Đề soạn trước đây còn lược đồ AI vẽ: bỏ hình đó, AI tìm lược đồ trong SGK thay vào. */
+  const [dangThayHinh, setDangThayHinh] = useState<string | null>(null);
+  const thayHinhAIBangSgk = async (c: CauDe) => {
+    setDangThayHinh(c.khoa);
+    const conLai = (c.hinh ?? []).filter((h) => !laHinhAIVe(h));
+    const cu = { ...c, hinh: conLai };
+    const kq = await layHinhTuDong(cu, c.deBai, c.luaChon, (c.hinh ?? []).find(laHinhAIVe)?.moTa ?? '', 'LUOC_DO');
+    if (kq.p?.hinh?.[0]) chenHinhSgk(cu, kq.p.hinh[0]);
+    else setThongBao(`${nhanCau(c)}: ${kq.loi ?? 'chưa tìm được lược đồ phù hợp trong SGK.'}`);
+    setDangThayHinh(null);
   };
 
   /** Chèn hình cắt từ SGK: thay hình AI vẽ đầu tiên (giữ đúng khung [Hình n]), không có thì thêm hình mới. */
@@ -1001,7 +1038,12 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                       )}
 
                       {(c.hinh ?? []).some((h) => h.anh && laHinhAIVe(h) && laHinhBanDo({ moTa: h.moTa, deBai: c.deBai })) && (
-                        <div className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800">Lược đồ, bản đồ do AI vẽ không được dùng trong đề. Thầy cô bấm "Lấy hình từ SGK" để thay bằng lược đồ trong sách.</div>
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800">
+                          <span className="flex-1 min-w-48">Lược đồ, bản đồ do AI vẽ không được dùng trong đề.</span>
+                          <button type="button" className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2 py-1 font-medium hover:bg-red-100 disabled:opacity-50" disabled={dangThayHinh === c.khoa} onClick={() => void thayHinhAIBangSgk(c)}>
+                            {dangThayHinh === c.khoa ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />} Thay bằng lược đồ trong SGK
+                          </button>
+                        </div>
                       )}
                       {layHinhSgk === c.khoa ? (
                         <LayHinhTuSgk
@@ -1013,7 +1055,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                         />
                       ) : (
                         <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" onClick={() => setLayHinhSgk(c.khoa)}>
-                          <ImagePlus className="w-3.5 h-3.5" /> Lấy hình từ SGK
+                          <ImagePlus className="w-3.5 h-3.5" /> {(c.hinh ?? []).some((h) => h.anh) ? 'Cắt lại hình từ SGK' : 'Cắt hình từ SGK'}
                         </button>
                       )}
 

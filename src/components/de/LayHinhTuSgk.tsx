@@ -1,15 +1,15 @@
 'use client';
 
 /**
- * Lấy hình từ sách giáo khoa cho một câu: mở file PDF SGK trên máy, đến đúng trang trong đặc tả,
- * kéo chọn vùng cần cắt, che chữ (khi tên trên lược đồ là đáp án), ghi nhãn A, B, C…, rồi chèn vào câu.
- * File PDF chỉ đọc trên trình duyệt, không tải lên máy chủ. Mở một lần, các câu sau dùng lại.
+ * Thầy tự cắt hoặc cắt lại hình từ sách giáo khoa cho một câu (AI đã tự lấy hình khi soạn đề; công cụ này để sửa).
+ * Trang sách lấy từ kho SGK chung; kho chưa có thì mở file PDF SGK trên máy (chỉ đọc trên trình duyệt).
+ * Kéo chọn vùng cắt, che chữ khi tên trên hình là đáp án, ghi nhãn A, B, C…, rồi chèn vào câu.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Crop, Eraser, Loader2, Tag, Undo2, X } from 'lucide-react';
 import { moPdfLamAnh, type PdfAnh } from '@/core/utils/pdf-anh';
-import { canvasCatSangHinh } from '@/core/utils/anh-de';
+import { catTuAnhTrang, veLopCheVaNhan } from '@/core/utils/cat-hinh-sgk';
 import { tapTheoTuan, trangPdfCuaTrangSach, trangSgkDauTien } from '@/core/de/hinh-sgk';
 import type { HinhCau } from '@/core/de/de';
 
@@ -60,8 +60,22 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
   useEffect(() => { setTep(PDF_DA_MO.get(`${mon}-${tap}`) ?? null); }, [mon, tap]);
 
   const veTrang = useCallback(async () => {
-    if (!tep) return;
     setDang(true); setLoi(null);
+    if (!tep) {
+      // Kho SGK chung: ảnh trang có sẵn, không cần mở file
+      try {
+        const r = await fetch(`/api/de-kiem-tra/hinh-sgk?mon=${encodeURIComponent(mon)}&tap=${tap}&trang=${trang}`);
+        const j = (await r.json()) as { anh?: string; error?: string };
+        if (!r.ok || !j.anh) throw new Error(j.error ?? 'Chưa lấy được trang sách.');
+        setAnhTrang(`data:image/jpeg;base64,${j.anh}`);
+        setCat(null); setChe([]); setNhan([]); setLichSu([]);
+      } catch (e) {
+        setAnhTrang(null);
+        setLoi(`${e instanceof Error ? e.message : String(e)} Thầy cô có thể mở file PDF SGK trên máy.`);
+      }
+      setDang(false);
+      return;
+    }
     try {
       const trangPdf = trangPdfCuaTrangSach(trang, trangDau);
       if (trangPdf < 1 || trangPdf > tep.pdf.soTrang) throw new Error(`File chỉ có ${tep.pdf.soTrang} trang PDF.`);
@@ -71,7 +85,7 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
       setLoi(e instanceof Error ? e.message : String(e));
     }
     setDang(false);
-  }, [tep, trang, trangDau]);
+  }, [tep, trang, trangDau, mon, tap]);
 
   useEffect(() => { void veTrang(); }, [veTrang]);
 
@@ -92,7 +106,7 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
     const ctx = cv.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(img, 0, 0);
-    veLop(ctx, che, nhan);
+    veLopCheVaNhan(ctx, che, nhan);
     const k = keo ? chuanKhung(keo.a, keo.b) : null;
     const vung = congCu === 'cat' && k ? k : cat;
     if (vung) {
@@ -127,15 +141,8 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
   const chen = () => {
     const img = anhRef.current;
     if (!img || !cat || cat.w < 20 || cat.h < 20) { setLoi('Kéo chuột chọn vùng hình cần cắt trước.'); return; }
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(cat.w); cv.height = Math.round(cat.h);
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    ctx.translate(-cat.x, -cat.y);
-    ctx.drawImage(img, 0, 0);
-    veLop(ctx, che, nhan);
     try {
-      onXong(canvasCatSangHinh(cv, `SGK tr. ${trang}`, `Cắt từ SGK${tep ? ` (${tep.ten})` : ''}, tập ${tap}, trang ${trang}`));
+      onXong(catTuAnhTrang(img, cat, che, nhan, trang, `Cắt từ SGK${tep ? ` (${tep.ten})` : ''}, tập ${tap}, trang ${trang}`));
     } catch (e) {
       setLoi(e instanceof Error ? e.message : String(e));
     }
@@ -150,7 +157,7 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold text-sky-900 text-sm">Lấy hình từ sách giáo khoa</div>
-          <div className="text-xs text-slate-600">File PDF chỉ mở trên máy thầy cô, không tải lên mạng. Hình chèn vào đề được chuyển đen trắng.</div>
+          <div className="text-xs text-slate-600">Trang sách lấy từ kho SGK chung. Hình chèn vào đề được chuyển đen trắng.</div>
         </div>
         <button type="button" aria-label="Đóng" className="p-1 rounded hover:bg-sky-100" onClick={onDong}><X className="w-4 h-4" /></button>
       </div>
@@ -162,11 +169,13 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
         <label className="space-y-0.5"><span className="block text-xs text-slate-600">Trang sách</span>
           <input aria-label="Trang sách" type="number" min={1} className={o} value={trang} onChange={(e) => setTrang(Math.max(1, Number(e.target.value) || 1))} />
         </label>
-        <label className="space-y-0.5" title="Trang 1 của sách nằm ở trang PDF số mấy (bìa, mục lục làm lệch trang)"><span className="block text-xs text-slate-600">Trang 1 ở trang PDF</span>
-          <input aria-label="Trang 1 của sách ở trang PDF số" type="number" min={1} className={o} value={trangDau} onChange={(e) => setTrangDau(Math.max(1, Number(e.target.value) || 1))} />
-        </label>
+        {tep && (
+          <label className="space-y-0.5" title="Trang 1 của sách nằm ở trang PDF số mấy (bìa, mục lục làm lệch trang)"><span className="block text-xs text-slate-600">Trang 1 ở trang PDF</span>
+            <input aria-label="Trang 1 của sách ở trang PDF số" type="number" min={1} className={o} value={trangDau} onChange={(e) => setTrangDau(Math.max(1, Number(e.target.value) || 1))} />
+          </label>
+        )}
         <label className={`${nut(false)} cursor-pointer`}>
-          {tep ? `Đổi file (${tep.ten.slice(0, 28)})` : `Mở file PDF SGK tập ${tap}`}
+          {tep ? `Đổi file (${tep.ten.slice(0, 28)})` : `Hoặc mở file PDF trên máy`}
           <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { void moFile(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
         {dang && <Loader2 className="w-4 h-4 animate-spin text-sky-700" />}
@@ -174,7 +183,7 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
 
       {loi && <div className="text-sm text-red-700">{loi}</div>}
 
-      {tep && anhTrang && (
+      {anhTrang && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={nut(congCu === 'cat')} onClick={() => setCongCu('cat')}><Crop className="w-4 h-4" /> Chọn vùng cắt</button>
@@ -212,23 +221,4 @@ export function LayHinhTuSgk({ mon, trangSgk, tuan, onXong, onDong }: {
       )}
     </div>
   );
-}
-
-/** Vẽ vùng che (nền trắng) và nhãn chữ (chữ đen đậm trên nền trắng) lên trang. */
-function veLop(ctx: CanvasRenderingContext2D, che: Khung[], nhan: Nhan[]) {
-  ctx.save();
-  ctx.fillStyle = '#fff';
-  for (const k of che) ctx.fillRect(k.x, k.y, k.w, k.h);
-  const co = Math.max(28, Math.round(ctx.canvas.width / 45));
-  ctx.font = `bold ${co}px "Times New Roman", serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const n of nhan) {
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(n.x, n.y, co * 0.7, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#000';
-    ctx.fillText(n.chu, n.x, n.y + 1);
-  }
-  ctx.restore();
 }
