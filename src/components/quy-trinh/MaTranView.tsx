@@ -32,10 +32,12 @@ import {
   trangThaiSauKhiSua,
   trangThaiSauKiemDinh,
   soYccdToiDa,
+  CAC_DANG_TN,
+  TEN_DANG_TN,
   type KetQuaKiemDinh,
 } from '@/core/matrix/matrix-template';
 import type { YccdChuongTrinh } from '@/core/chuong-trinh/mon';
-import type { HinhThucCau, MaTranChung, MaTranRieng, MucDo, SuaCauMaTranRieng, TrangThaiMaTran } from '@/types/matrix-template';
+import type { DangCau, HinhThucCau, MaTranChung, MaTranRieng, MucDo, SuaCauMaTranRieng, TrangThaiMaTran } from '@/types/matrix-template';
 import { MatrixPreview } from '@/components/matrices/MatrixPreview';
 import { ValidationPanel } from '@/components/matrices/ValidationPanel';
 import { ThanhHoSoDe } from '@/components/ui/ThanhHoSoDe';
@@ -130,13 +132,13 @@ function SuaThongTinCau({
   goc,
   onSua,
 }: {
-  cau: { cau: string; y_nho: string[] | null; muc: MucDo; hinh_thuc: HinhThucCau; diem: number };
-  goc: { cau: string; muc: MucDo; hinh_thuc: HinhThucCau; diem: number };
+  cau: { cau: string; y_nho: string[] | null; muc: MucDo; hinh_thuc: HinhThucCau; dang: DangCau | null; diem: number };
+  goc: { cau: string; muc: MucDo; hinh_thuc: HinhThucCau; dang: DangCau | null; diem: number };
   onSua: (s: SuaCauMaTranRieng | null) => void;
 }) {
   const [soCau, setSoCau] = useState(cau.cau);
   useEffect(() => setSoCau(cau.cau), [cau.cau]);
-  const khac = { cau: cau.cau !== goc.cau, muc: cau.muc !== goc.muc, hinh_thuc: cau.hinh_thuc !== goc.hinh_thuc, diem: cau.diem !== goc.diem };
+  const khac = { cau: cau.cau !== goc.cau, muc: cau.muc !== goc.muc, hinh_thuc: cau.hinh_thuc !== goc.hinh_thuc, dang: (cau.dang ?? null) !== (goc.dang ?? null), diem: cau.diem !== goc.diem };
   const daSua = Object.values(khac).some(Boolean);
   const o = (doi: boolean) => `rounded-md border px-1.5 py-1 text-sm bg-white ${doi ? 'border-amber-500 ring-1 ring-amber-300 bg-amber-50' : 'border-slate-300'}`;
   const goi = (doi: boolean, ten: string) => (doi ? `Ma trận chung: ${ten}` : undefined);
@@ -168,6 +170,18 @@ function SuaThongTinCau({
           <option value="TN">TN</option>
           <option value="TL">TL</option>
         </select>
+        {cau.hinh_thuc === 'TN' && (
+          <select
+            aria-label="Dạng trắc nghiệm"
+            title={goi(khac.dang, TEN_DANG_TN[goc.dang ?? ''] ?? 'Chưa ghi dạng')}
+            className={o(khac.dang)}
+            value={cau.dang && cau.dang !== 'VIET' ? cau.dang : ''}
+            onChange={(e) => onSua({ dang: (e.target.value || null) as DangCau | null })}
+          >
+            <option value="">Dạng: AI tự chọn</option>
+            {CAC_DANG_TN.map((d) => <option key={d} value={d}>{TEN_DANG_TN[d]}</option>)}
+          </select>
+        )}
         <select aria-label="Điểm" title={goi(khac.diem, `${fmtDiem(goc.diem)} điểm`)} className={o(khac.diem)} value={cau.diem} onChange={(e) => onSua({ diem: Number(e.target.value) })}>
           {(CAC_DIEM.includes(cau.diem) ? CAC_DIEM : [...CAC_DIEM, cau.diem].sort((a, b) => a - b)).map((d) => <option key={d} value={d}>{fmtDiem(d)} điểm</option>)}
         </select>
@@ -839,7 +853,7 @@ export function MaTranView({ nhung, baiDocHieuNgoai = null }: { nhung?: NhungTV;
                         {baiViet ? (
                           <>
                             <div className="font-semibold text-slate-900">Bài viết</div>
-                            <div className="text-xs text-slate-500">Mức {c.cau.muc} · {c.cau.hinh_thuc} · {fmtDiem(c.cau.diem)} điểm</div>
+                            <div className="text-xs text-slate-500">Mức {c.cau.muc} · {c.cau.hinh_thuc}{c.cau.hinh_thuc === 'TN' && c.cau.dang && TEN_DANG_TN[c.cau.dang] ? ` (${TEN_DANG_TN[c.cau.dang]})` : ''} · {fmtDiem(c.cau.diem)} điểm</div>
                           </>
                         ) : (
                           <SuaThongTinCau

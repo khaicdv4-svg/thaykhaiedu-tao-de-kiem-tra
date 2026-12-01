@@ -137,6 +137,8 @@ export interface SuaCauMaTranRieng {
   cau?: string;
   muc?: MucDo;
   hinh_thuc?: HinhThucCau;
+  /** Dạng trắc nghiệm giáo viên chọn (NLC, Đ/S, nối, điền...). null = để AI theo quy tắc của tổ. */
+  dang?: DangCau | null;
   diem?: number;
 }
 

@@ -76,6 +76,17 @@ export function danhKhoaCauTach(mtc: MaTranChung): MaTranChung {
   return mtc;
 }
 
+/** Tên các dạng trắc nghiệm để giáo viên chọn ở bước ma trận. */
+export const TEN_DANG_TN: Record<string, string> = {
+  NLC: 'Nhiều lựa chọn (A–D)',
+  DS: 'Đúng / Sai',
+  NOI: 'Nối cột',
+  DIEN: 'Điền khuyết',
+  SAP_XEP: 'Sắp xếp thứ tự',
+  TLN: 'Trả lời ngắn',
+};
+export const CAC_DANG_TN = ['NLC', 'DS', 'NOI', 'DIEN', 'SAP_XEP', 'TLN'] as const;
+
 /**
  * Áp những chỗ giáo viên sửa (số câu, mức, TN/TL, điểm) vào một bản sao ma trận chung.
  * Khóa câu giữ theo số câu gốc nên YCCĐ đã chọn không mất khi đánh lại số câu.
@@ -96,6 +107,8 @@ export function apDungSuaCau(mtc: MaTranChung, sua: Record<string, SuaCauMaTranR
         ...(s.diem !== undefined ? { diem: s.diem } : {}),
         // Đổi TN/TL thì dạng câu cũ (NLC, Đ/S...) không còn đúng, để trống cho hình thức quyết định
         ...(doiHinhThuc ? { hinh_thuc: s.hinh_thuc!, dang: null } : {}),
+        // Dạng câu giáo viên chọn (chỉ cho câu trắc nghiệm sau khi đã áp hình thức)
+        ...(s.dang !== undefined && (s.hinh_thuc ?? c.hinh_thuc) === 'TN' ? { dang: s.dang } : {}),
       };
     }),
   });
@@ -125,6 +138,9 @@ export function chuanHoaSuaCau(mtc: MaTranChung, sua: Record<string, SuaCauMaTra
     if (s.cau !== undefined && s.cau.trim() && s.cau.trim() !== c.cau) m.cau = s.cau.trim();
     if (s.muc !== undefined && s.muc !== c.muc) m.muc = s.muc;
     if (s.hinh_thuc !== undefined && s.hinh_thuc !== c.hinh_thuc) m.hinh_thuc = s.hinh_thuc;
+    const hinhThucMoi = m.hinh_thuc ?? c.hinh_thuc;
+    // Dạng chỉ có nghĩa với câu TN; đổi TN→TL thì dạng mất. Đổi TL→TN mà chưa chọn dạng thì để trống.
+    if (s.dang !== undefined && hinhThucMoi === 'TN' && (m.hinh_thuc !== undefined || (s.dang ?? null) !== (c.dang ?? null))) m.dang = s.dang ?? null;
     if (s.diem !== undefined && Math.abs(s.diem - c.diem) > 1e-9) m.diem = s.diem;
     if (Object.keys(m).length) out[khoa] = m;
   }
@@ -527,6 +543,7 @@ export function kiemDinhMaTranRieng(mtcGoc: MaTranChung, mtr: MaTranRieng, yccdC
     if (g.cau !== c.cau.cau) khac.push(`số câu ${g.cau} → ${c.cau.cau}`);
     if (g.muc !== c.cau.muc) khac.push(`Mức ${g.muc} → Mức ${c.cau.muc}`);
     if (g.hinh_thuc !== c.cau.hinh_thuc) khac.push(`${g.hinh_thuc} → ${c.cau.hinh_thuc}`);
+    else if (c.cau.hinh_thuc === 'TN' && (g.dang ?? null) !== (c.cau.dang ?? null)) khac.push(`dạng ${TEN_DANG_TN[g.dang ?? ''] ?? 'chưa ghi'} → ${TEN_DANG_TN[c.cau.dang ?? ''] ?? 'chưa ghi'}`);
     if (Math.abs(g.diem - c.cau.diem) > 1e-9) khac.push(`${fmt(g.diem)} → ${fmt(c.cau.diem)} điểm`);
     if (khac.length) canhBao.push(`${c.phan.ten ?? c.bai.ten}, Câu ${g.cau} khác ma trận chung: ${khac.join(', ')}.`);
   }
