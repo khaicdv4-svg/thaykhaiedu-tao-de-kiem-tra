@@ -83,3 +83,17 @@ describe('Nhận ra đề bài có hình, bảng đi kèm', () => {
     expect(nhacHinhHoacBang('Quan sát lược đồ, em hãy...')).toBe(true);
   });
 });
+
+describe('Đọc điểm hướng dẫn chấm AI viết thành một đoạn (đề Công nghệ chạy thử)', () => {
+  it('tách câu, không cộng dòng mức bộ phận, bỏ điểm trừ, hiểu "mỗi … tối đa N"', async () => {
+    const { phanTichDiemHuongDan } = await import('@/core/de/de');
+    const ds = [
+      'Sắp xếp đúng thứ tự cả ba việc: 0,5 điểm. Sắp xếp sai thứ tự: 0 điểm phần này. Nêu đúng chi tiết chính của ít nhất hai trong ba việc: 0,5 điểm. Nêu đúng chi tiết của một việc: 0 điểm phần này.',
+      'Nêu được cách sửa đúng: 0,5 điểm. Nêu được việc đặt thử lại: 0,5 điểm. Học sinh chỉ nêu một trong hai ý thì được 0,5 điểm. Trả lời sai: 0 điểm.',
+      'Tổng 1 điểm. Việc 1 (lắp chân): 0,5 điểm. Việc 2 (hoàn thiện): 0,5 điểm. Làm đúng nội dung nhưng sai thứ tự hai việc: trừ 0,5 điểm.',
+      'Tổng 1 điểm. Mỗi đặc điểm đúng được 0,5 điểm, tối đa 2 đặc điểm. Học sinh chỉ nêu đúng 1 đặc điểm được 0,5 điểm.',
+    ];
+    for (const h of ds) expect(phanTichDiemHuongDan('Em hãy nêu.', h, 1)?.trangThai).toBe('HOP_LE');
+    expect(phanTichDiemHuongDan('Em hãy nêu.', 'Nêu đúng ý chính: 0,5 điểm.', 1)?.trangThai).toBe('MAU_THUAN');
+  });
+});

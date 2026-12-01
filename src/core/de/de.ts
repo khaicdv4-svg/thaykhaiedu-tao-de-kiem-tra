@@ -628,6 +628,26 @@ function tachNgoaiNgoac(s: string): string[] {
   return kq.filter(Boolean);
 }
 
+/** Tách hướng dẫn chấm thành từng dòng: xuống dòng, hoặc dấu chấm kết thúc câu ở ngoài ngoặc. */
+function tachCauHuongDan(s: string): string[] {
+  const kq: string[] = [];
+  for (const dong of s.split(/\n/)) {
+    let batDau = 0;
+    let ngoac = 0;
+    for (let i = 0; i < dong.length; i++) {
+      const ch = dong[i];
+      if (ch === '(') ngoac++;
+      else if (ch === ')' && ngoac > 0) ngoac--;
+      else if (ch === '.' && ngoac === 0 && /\s/.test(dong[i + 1] ?? '') && /\p{Lu}/u.test(dong.slice(i + 1).trimStart().charAt(0)) && !/\btr$/i.test(dong.slice(batDau, i))) {
+        kq.push(dong.slice(batDau, i).trim());
+        batDau = i + 1;
+      }
+    }
+    kq.push(dong.slice(batDau).trim());
+  }
+  return kq.filter(Boolean);
+}
+
 const DAU_HIEU_MUC_BO_PHAN = /\b(nếu\s+chỉ|chỉ\s+nêu|chỉ\s+viết|một\s+phần|nêu\s+được\s+\d+\s*ý|chưa\s+đầy\s+đủ|đúng\s+một\s+phần)\b/i;
 
 /** Tách một đoạn thành các mục điểm riêng (kể cả khi nhiều ý có điểm nằm trên cùng một dòng). */
@@ -635,6 +655,8 @@ function tachCacMucDiem(chinh: string): { doan: string; diem: number }[] {
   const ketQua: { doan: string; diem: number }[] = [];
   for (const c of tachNgoaiNgoac(chinh)) {
     const ms = [...c.matchAll(RE_SO_DIEM_KHONG_TOI_DA)]
+      // "trừ 0,5 điểm" là điểm trừ, không phải điểm của một ý
+      .filter((m) => !/(trừ|bớt)\s*$/i.test(c.slice(0, m.index)))
       .map((m) => Number(m[1].replace(',', '.')))
       .filter((n) => Number.isFinite(n) && n >= 0);
     if (!ms.length) continue;
@@ -656,7 +678,9 @@ function tachCacMucDiem(chinh: string): { doan: string; diem: number }[] {
  * - Văn bản tự do chưa rõ cách cộng/thay thế: trả CHUA_RO để nhắc xác nhận.
  */
 export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: number): KetQuaPhanTichDiem | null {
-  const dongGoc = huongDan.split(/\n/).filter((d) => !/^\s*(lưu ý|ghi chú|điểm tối đa|tổng)\b/i.test(d));
+  // AI hay viết cả hướng dẫn chấm thành một đoạn: tách thành từng câu (dấu chấm ngoài ngoặc, không phải số thập phân)
+  // để mỗi ý, mỗi trường hợp phụ là một dòng riêng (sửa 01/12/2026: đề Công nghệ bị báo lệch điểm nhầm)
+  const dongGoc = tachCauHuongDan(huongDan).filter((d) => !/^\s*(lưu ý|ghi chú|điểm tối đa|tổng)\b/i.test(d));
   const chinh = dongGoc.join('\n').trim();
   if (!chinh) return null;
 
@@ -686,12 +710,23 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
 
   if (!muc.length) return null;
 
-  const mucDuong = muc.filter((x) => x.diem > 0);
+  // "Mỗi đặc điểm đúng được 0,5 điểm, tối đa 2 đặc điểm": 0,5 × 2
+  const mMoi = /mỗi\s[^\n]*?(\d+(?:[.,]\d+)?)\s*điểm[^\n]*?tối\s*đa\s*(\d+|hai|ba|bốn|năm)\s+(?!điểm)\p{L}/iu.exec(chinh);
+  if (mMoi) {
+    const td = lamTron(Number(mMoi[1].replace(',', '.')) * docSo(mMoi[2]));
+    if (td > 0) return { trangThai: td === lamTron(diemCau) ? 'HOP_LE' : 'MAU_THUAN', diemTinhDuoc: td, cachTinh: 'TOI_DA', doanLienQuan: chinh, phepTinh: `${fmt(Number(mMoi[1].replace(',', '.')))} × ${docSo(mMoi[2])}` };
+  }
+
+  // Dòng mức bộ phận ("Học sinh chỉ nêu một trong hai ý thì được 0,5 điểm") không cộng thêm khi đã có các ý chính
+  const laBoPhan = (d: string) => /(^|\s)(chỉ|thiếu|chưa\s+đủ|nêu\s+đúng\s+một\s+trong)(\s|$)/i.test(d);
+  const mucChinh = muc.filter((x) => x.diem > 0 && !laBoPhan(x.doan));
+  const mucDuong = mucChinh.length ? mucChinh : muc.filter((x) => x.diem > 0);
   if (!mucDuong.length) {
     return { trangThai: 'MAU_THUAN', diemTinhDuoc: 0, cachTinh: 'CONG_Y', doanLienQuan: chinh, phepTinh: '0' };
   }
 
-  const mToiDa = /tối\s*đa\s*(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)/i.exec(chinh);
+  // "tối đa 2 đặc điểm" không phải "tối đa 2 điểm"
+  const mToiDa = /tối\s*đa\s*(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?![\p{L}\d])/iu.exec(chinh);
   if (mToiDa) {
     const td = lamTron(Number(mToiDa[1].replace(',', '.')));
     return {
@@ -703,7 +738,8 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
     };
   }
 
-  const gop = `${deBai}\n${chinh}`;
+  // "chỉ nêu một trong hai ý thì được 0,5 điểm" là mức bộ phận, không phải quy tắc chọn k trong n
+  const gop = `${deBai}\n${chinh.split('\n').filter((d) => !/(^|\s)(chỉ|nếu|thì\s+(được|cho))(\s|$)/i.test(d)).join('\n')}`;
   const mChon = /(?:nêu|chọn|đúng|trả lời)\s+(?:đúng\s+)?(một|hai|ba|bốn|\d+)\s+(?:trong(?:\s+các)?|\/)\s+(hai|ba|bốn|năm|\d+)?\s*(?:ý|biện pháp|cách|lợi ích|ví dụ)/i.exec(gop);
   if (mChon) {
     const k = docSo(mChon[1]);
