@@ -337,6 +337,71 @@ function boSungKhongGianTen(docRa: string, docMau: string): string {
 // Ghép
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Chuẩn hoá đầu bài mẫu khi in (02/12/2026): chữ đen, dòng nhãn có chấm không xuống dòng
+// ---------------------------------------------------------------------------
+
+/** Nhãn điền tay trong khung tên: HỌ TÊN HS, LỚP, NGÀY KIỂM TRA (có thể kèm chấm ngay sau dấu hai chấm). */
+const RE_NHAN_DIEN = /^\s*(HỌ\s*(VÀ\s*)?TÊN(\s*(HỌC\s*SINH|HS))?|LỚP|NGÀY(\s*KIỂM\s*TRA)?)\s*:/i;
+/** Dòng chỉ toàn dấu chấm, dấu ba chấm, gạch dưới (chỗ học sinh viết). */
+const LA_DONG_CHAM = (chu: string) => /^[\s.…_]+$/.test(chu) && /[.…_]/.test(chu);
+/** Thứ tự phần tử trong w:pPr: w:tabs phải đứng trước các phần tử này. */
+const SAU_TABS = /<w:(suppressAutoHyphens|kinsoku|wordWrap|overflowPunct|topLinePunct|autoSpaceDE|autoSpaceDN|bidi|adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)[\s>/]/;
+
+function pPrCoTab(pPr: string, viTri: number): string {
+  const tabs = `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${viTri}"/></w:tabs>`;
+  if (!pPr) return `<w:pPr>${tabs}</w:pPr>`;
+  let x = pPr.replace(/<w:tabs>[\s\S]*?<\/w:tabs>/g, '').replace(/<w:jc\s[^>]*\/>/g, '<w:jc w:val="left"/>');
+  const m = SAU_TABS.exec(x);
+  x = m ? x.slice(0, m.index) + tabs + x.slice(m.index) : x.replace('</w:pPr>', `${tabs}</w:pPr>`);
+  return x;
+}
+
+/** Đoạn nhãn mới: "LỚP: " rồi một tab có chấm chạy tới mép phải ô (không bao giờ xuống dòng). */
+function doanNhanCham(pPr: string, rPr: string, nhan: string, viTri: number): string {
+  return `<w:p>${pPrCoTab(pPr, viTri)}${runChu(rPr, `${nhan} `)}<w:r>${rPr}<w:tab/></w:r></w:p>`;
+}
+
+/**
+ * Chuẩn hoá đầu bài lấy từ mẫu của tổ:
+ *  - bỏ màu chữ (tên trường in màu xanh trong mẫu) để cả khung in chữ đen;
+ *  - dòng "HỌ TÊN HS:", "LỚP:", "NGÀY KIỂM TRA:" đang gõ dấu chấm bằng tay (dài quá nên xuống dòng)
+ *    thành nhãn + tab chấm vừa đúng bề ngang ô; bỏ các dòng chỉ toàn dấu chấm nối tiếp.
+ */
+export function chuanHoaDauBaiMau(xml: string): string {
+  let out = xml.replace(/<w:color\b[^>]*\/>/g, '');
+  // Từng ô (w:tc) của bảng tên
+  const o = cacPhanTuSau(out, 'tc');
+  for (const k of [...o].reverse()) {
+    const tc = out.slice(k.batDau, k.ketThuc);
+    if (!RE_NHAN_DIEN.test(chuCua(tc).split('\n').find((d) => RE_NHAN_DIEN.test(d)) ?? '')) continue;
+    const rong = Number(/<w:tcW\b[^>]*w:w="(\d+)"/.exec(tc)?.[1] ?? 0);
+    const viTri = Math.max(1500, (rong || 5000) - 260);
+    let moi = tc;
+    const cacDoan = cacPhanTu(moi, 'p');
+    for (const d of [...cacDoan].reverse()) {
+      const pXml = moi.slice(d.batDau, d.ketThuc);
+      const chu = chuCua(pXml).replace(/\n+$/, '');
+      const dong = chu.split('\n').map((x) => x.trim()).filter(Boolean);
+      if (!dong.length) continue;
+      let thay: string | null = null;
+      if (dong.every(LA_DONG_CHAM)) thay = '';
+      else if (dong.every((x) => RE_NHAN_DIEN.test(x) || LA_DONG_CHAM(x))) {
+        const pPr = pXml.match(/<w:pPr>[\s\S]*?<\/w:pPr>/)?.[0] ?? '';
+        const rPr = rPrDau(pXml);
+        thay = dong.filter((x) => RE_NHAN_DIEN.test(x))
+          .map((x) => doanNhanCham(pPr, rPr, x.replace(/[\s.…_]+$/, '').replace(/:\s*[.…_\s]*$/, ':'), viTri))
+          .join('');
+      }
+      if (thay !== null) moi = moi.slice(0, d.batDau) + thay + moi.slice(d.ketThuc);
+    }
+    // Ô Word phải còn ít nhất một đoạn
+    if (!/<w:p[\s>]/.test(moi)) moi = moi.replace('</w:tc>', '<w:p/></w:tc>');
+    out = out.slice(0, k.batDau) + moi + out.slice(k.ketThuc);
+  }
+  return out;
+}
+
 const LA_BANG_TEN = (chu: string) => /GV\s*coi/i.test(chu) || (/HỌ\s*TÊN/i.test(chu) && /LỚP/i.test(chu));
 const LA_BANG_DIEM = (chu: string) => /GV\s*chấm/i.test(chu) || (/Điểm/i.test(chu) && /Nhận\s*xét/i.test(chu));
 
@@ -385,7 +450,7 @@ export function ghepDauBaiTheoMau(tepDe: Uint8Array, tepMau: Uint8Array): KetQua
     // Co giãn theo đúng mục chứa đầu bài này (mục dọc của đề, không phải mục ngang của ma trận)
     const nRa = beNgangChu(docRa, khoi[i].batDau);
     const xmlDau = nRa ? khopBeNgang(dauBai, nRa) : dauBai;
-    thay.push({ batDau: khoi[i].batDau, ketThuc: khoi[j].ketThuc, xml: thayTieuDe(xmlDau, td) });
+    thay.push({ batDau: khoi[i].batDau, ketThuc: khoi[j].ketThuc, xml: thayTieuDe(chuanHoaDauBaiMau(xmlDau), td) });
     i = j;
   }
   if (!thay.length) throw new Error('Tệp đề không có đầu bài để thay.');

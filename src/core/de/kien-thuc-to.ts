@@ -122,7 +122,7 @@ export function quyTacHuongDanCham(c: CauKhung): string {
     'Viết mỗi ý chấm MỘT DÒNG, bắt đầu bằng "- " và kết thúc bằng số điểm, ví dụ "- Nêu được …: 0,5 điểm." Không viết cả hướng dẫn chấm thành một đoạn liền; không ghi các trường hợp chấm phụ rườm rà.',
   ];
   if (c.maMon === 'TOAN') {
-    ds.push('Toán: chia điểm theo từng phép tính hoặc bước giải (mỗi phép tính đúng kèm kết quả đúng 0,5 điểm); ghi cách cho điểm, KHÔNG diễn giải từng bước cộng, nhớ. Bài giải có lời văn: thêm dòng "- Thiếu đáp số hoặc sai đơn vị: trừ chung 0,5 điểm."');
+    ds.push('Toán: chia điểm theo từng phép tính hoặc bước giải, MỖI BƯỚC MỘT DÒNG có điểm riêng, ví dụ "- Lời giải và phép tính tìm số lớn đúng: 0,5 điểm." rồi "- Lời giải và phép tính tìm số bé đúng: 0,5 điểm." Không gộp thành "Mỗi … được 0,5 điểm" (người chấm và app không biết có mấy bước). Ghi cách cho điểm, KHÔNG diễn giải từng bước cộng, nhớ. Bài giải có lời văn: thêm dòng "- Thiếu đáp số hoặc sai đơn vị: trừ chung 0,5 điểm."');
   } else if (c.dang === 'DS' || c.dang === 'NOI') {
     ds.push('Câu Đúng/Sai hoặc nối 4 ý, 1 điểm: đúng 4 ý 1 điểm; đúng 2–3 ý 0,5 điểm; đúng 0–1 ý 0 điểm.');
   } else {

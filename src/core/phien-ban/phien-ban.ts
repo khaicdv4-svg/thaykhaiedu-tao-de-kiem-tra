@@ -21,6 +21,15 @@ export interface MucCapNhat {
 
 export const NHAT_KY_CAP_NHAT: MucCapNhat[] = [
   {
+    so: 15,
+    ngay: '2026-12-02',
+    tieuDe: 'Đầu đề in chữ đen, không xuống dòng; sửa báo lệch điểm nhầm',
+    noiDung: [
+      'Xuất Word theo mẫu của tổ: cả khung đầu đề in chữ đen. Dòng HỌ TÊN HS, LỚP, NGÀY KIỂM TRA có dấu chấm chạy vừa ô, không còn bị xuống dòng.',
+      'Hướng dẫn chấm ghi "Mỗi lời giải và phép tính đúng được 0,5 điểm" không còn bị báo lệch điểm. AI soạn hướng dẫn chấm Toán ghi mỗi bước một dòng có điểm riêng.',
+    ],
+  },
+  {
     so: 14,
     ngay: '2026-12-02',
     tieuDe: 'Sửa đề ngay trên màn Xem đề',

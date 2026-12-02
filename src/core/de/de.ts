@@ -537,7 +537,7 @@ function kiemDinhMotCau(c: CauDe, lop?: number | null): string[] {
   if (hinh.length > TOI_DA_HINH_MOT_CAU) loi.push(`${t}: tối đa ${TOI_DA_HINH_MOT_CAU} hình mỗi câu.`);
   hinh.forEach((h, i) => { if (!h.anh) loi.push(`${t}: khung hình ${i + 1} chưa có ảnh.`); });
   if (c.yeuCauHinh && c.yeuCauHinh.vaiTro !== 'HO_TRO' && !hinh.some((h) => h.anh)) {
-    loi.push(`${t}: hình là dữ kiện bắt buộc nhưng chưa có ảnh.`);
+    loi.push(`${t}: hình là dữ kiện bắt buộc nhưng chưa có ảnh. Mở Xem đề, bấm "Làm lại hình" ở câu này.`);
   }
   if (hinh.some((h) => h.anh && (!DAU_ANH.test(h.anh) || h.anh.length > TOI_DA_KY_TU_MOT_HINH))) loi.push(`${t}: có hình không đúng định dạng hoặc quá nặng. Thêm lại hình (PNG hoặc JPG).`);
   for (const so of new Set(soKhungTrongDeBai(c.deBai))) if (so < 1 || so > hinh.length) loi.push(`${t}: đề bài có [Hình ${so}] nhưng câu chưa có khung hình số ${so}.`);
@@ -740,6 +740,20 @@ export function phanTichDiemHuongDan(deBai: string, huongDan: string, diemCau: n
   if (mMoi) {
     const td = lamTron(Number(mMoi[1].replace(',', '.')) * docSo(mMoi[2]));
     if (td > 0) return { trangThai: td === lamTron(diemCau) ? 'HOP_LE' : 'MAU_THUAN', diemTinhDuoc: td, cachTinh: 'TOI_DA', doanLienQuan: chinh, phepTinh: `${fmt(Number(mMoi[1].replace(',', '.')))} × ${docSo(mMoi[2])}` };
+  }
+
+  // "Mỗi lời giải và phép tính đúng được 0,5 điểm" không ghi số bước (sửa 02/12/2026: Toán câu 11 báo lệch nhầm 0,5/1,5).
+  // Điểm "mỗi" nhân được số bước còn lại cho tròn điểm câu thì hợp lệ; không thì chỉ nhắc xác nhận, không báo lỗi.
+  const mucMoi = muc.filter((x) => /(^|[\s(-])mỗi\s/i.test(x.doan) && x.diem > 0);
+  if (mucMoi.length === 1 && !/tối\s*đa/i.test(chinh)) {
+    const moi = mucMoi[0].diem;
+    const conLai = lamTron(muc.filter((x) => x !== mucMoi[0] && x.diem > 0 && !/(trừ|bớt)/i.test(x.doan)).reduce((s, x) => s + x.diem, 0));
+    const k = (lamTron(diemCau) - conLai) / moi;
+    if (Number.isInteger(Math.round(k * 1000) / 1000) && Math.round(k) >= 1) {
+      const kk = Math.round(k);
+      return { trangThai: 'HOP_LE', diemTinhDuoc: lamTron(diemCau), cachTinh: 'TOI_DA', doanLienQuan: chinh, phepTinh: `${fmt(moi)} × ${kk}${conLai ? ` + ${fmt(conLai)}` : ''}` };
+    }
+    return { trangThai: 'CHUA_RO', diemTinhDuoc: lamTron(conLai + moi), cachTinh: 'CHUA_RO', doanLienQuan: chinh, phepTinh: `${fmt(moi)} × ? ${conLai ? `+ ${fmt(conLai)}` : ''}`.trim() };
   }
 
   // Dòng mức bộ phận ("Học sinh chỉ nêu một trong hai ý thì được 0,5 điểm") không cộng thêm khi đã có các ý chính
