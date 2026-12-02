@@ -7,7 +7,7 @@
  */
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ListChecks, Pencil } from 'lucide-react';
+import { AlertTriangle, ImageIcon, ListChecks, Loader2, Pencil, Wand2 } from 'lucide-react';
 import { ChuPhanSo as PS } from '@/components/de/ChuPhanSo';
 import { NHAN_LUA_CHON, chiSoHinhChuaGan, dapAnHienThi, gomNhomTracNghiem, laDienChoCham, laPhanCauTach, moRongChoCham, tachDeBaiTheoKhung, nhanCau, soDongTraLoi, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
 import { useAuth } from '@/core/contexts/AuthContext';
@@ -133,11 +133,21 @@ export interface CongCuSuaCau {
   onSuaCau?: (khoa: string) => void;
   /** Đường dẫn mở câu ở bước 3 (đặc tả). */
   hrefDacTa?: (khoa: string) => string;
+  /** AI soạn lại cả câu theo đặc tả hiện tại (kèm hình nếu đặc tả yêu cầu). */
+  onSoanLai?: (khoa: string) => void;
+  /** Bỏ hình cũ, lấy lại hình từ SGK hoặc vẽ lại theo đặc tả. */
+  onLamLaiHinh?: (khoa: string) => void;
+  /** Câu đang được làm lại (hiện vòng quay, khóa nút). */
+  dangLam?: { khoa: string; viec: 'soan' | 'hinh' } | null;
 }
 
 function ThanhSuaCau({ c, cc }: { c: CauDe; cc: CongCuSuaCau }) {
   const lech = cc.lech?.[c.khoa] ?? [];
-  if (!cc.onSuaCau && !cc.hrefDacTa && !lech.length) return null;
+  if (!cc.onSuaCau && !cc.hrefDacTa && !cc.onSoanLai && !lech.length) return null;
+  const dangCauNay = cc.dangLam?.khoa === c.khoa ? cc.dangLam.viec : null;
+  const banCau = !!cc.dangLam;
+  const coHinh = !!c.yeuCauHinh || (c.hinh ?? []).some((h) => h.anh);
+  const nut = 'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50';
   return (
     <div className={`print:hidden font-sans text-sm rounded-lg px-3 py-2 mt-2 mb-1 flex flex-wrap items-start gap-2 ${lech.length ? 'border border-red-300 bg-red-50' : 'border border-slate-200 bg-slate-50'}`} style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>
       <div className="flex-1 min-w-48">
@@ -149,6 +159,8 @@ function ThanhSuaCau({ c, cc }: { c: CauDe; cc: CongCuSuaCau }) {
       </div>
       <div className="flex flex-wrap gap-1.5">
         {cc.onSuaCau && <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100" onClick={() => cc.onSuaCau!(c.khoa)}><Pencil className="w-3.5 h-3.5" /> Sửa câu này</button>}
+        {cc.onSoanLai && <button type="button" disabled={banCau} className={`${nut} border-violet-300 bg-white text-violet-800 hover:bg-violet-50`} title="AI soạn lại câu này theo bản đặc tả mới nhất" onClick={() => cc.onSoanLai!(c.khoa)}>{dangCauNay === 'soan' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />} {dangCauNay === 'soan' ? 'Đang soạn lại…' : 'AI soạn lại câu'}</button>}
+        {cc.onLamLaiHinh && coHinh && <button type="button" disabled={banCau} className={`${nut} border-sky-300 bg-white text-sky-800 hover:bg-sky-50`} title="Bỏ hình đang có, lấy lại hình từ SGK hoặc vẽ lại theo đặc tả" onClick={() => cc.onLamLaiHinh!(c.khoa)}>{dangCauNay === 'hinh' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />} {dangCauNay === 'hinh' ? 'Đang làm hình…' : 'Làm lại hình'}</button>}
         {cc.hrefDacTa && <Link href={cc.hrefDacTa(c.khoa)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50" title="Sai từ gốc (YCCĐ, dạng bài, bài học): sửa ở đặc tả"><ListChecks className="w-3.5 h-3.5" /> Sửa ở bước Đặc tả</Link>}
       </div>
     </div>

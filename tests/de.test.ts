@@ -266,3 +266,36 @@ describe('Đáp án trắc nghiệm luôn có chữ cái', () => {
     expect(dapAnHienThi(c('A. Góc nhọn'))).toBe('A. Góc nhọn');
   });
 });
+
+describe('Dựng lại đề khi đặc tả chỉ đổi yêu cầu hình (02/12/2026)', () => {
+  const hinhCu = { ten: 'h', chuThich: '', anh: 'data:image/png;base64,AAAA', rong: 100, cao: 80 };
+
+  it('đổi mô tả hình: giữ chữ, bỏ hình cũ, báo trong doiHinh', () => {
+    const dacTaHinh = clone(dacTa);
+    dacTaHinh.dong[0].hinhKem = 'MINH_HOA';
+    dacTaHinh.dong[0].moTaHinh = 'Bốn góc A, B, C, D';
+    const de = dienDu(taoDeTuDacTa(dacTaHinh, 1));
+    const co = { ...de, cau: de.cau.map((c) => (c.khoa === dacTaHinh.dong[0].khoa ? { ...c, hinh: [hinhCu] } : c)) };
+    const dacTaMoi = clone(dacTaHinh);
+    dacTaMoi.dong[0].moTaHinh = 'Bốn góc, chỉ góc C là góc tù, nhãn đặt ở đỉnh';
+    const kq = dungLaiDe(dacTaMoi, 2, co);
+    const k0 = dacTaHinh.dong[0].khoa;
+    expect(kq.doiHinh).toEqual([k0]);
+    expect(kq.doi).toEqual([]);
+    const cauMoi = kq.de.cau.find((c) => c.khoa === k0)!;
+    expect(cauMoi.deBai).toBe(co.cau.find((c) => c.khoa === k0)!.deBai);
+    expect(cauMoi.hinh).toEqual([]);
+    expect(cauMoi.yeuCauHinh?.moTa).toBe('Bốn góc, chỉ góc C là góc tù, nhãn đặt ở đỉnh');
+  });
+
+  it('hình không đổi thì không báo, giữ nguyên hình', () => {
+    const dacTaHinh = clone(dacTa);
+    dacTaHinh.dong[0].hinhKem = 'MINH_HOA';
+    dacTaHinh.dong[0].moTaHinh = 'Bốn góc';
+    const de = dienDu(taoDeTuDacTa(dacTaHinh, 1));
+    const co = { ...de, cau: de.cau.map((c) => (c.khoa === dacTaHinh.dong[0].khoa ? { ...c, hinh: [hinhCu] } : c)) };
+    const kq = dungLaiDe(clone(dacTaHinh), 2, co);
+    expect(kq.doiHinh).toEqual([]);
+    expect(kq.de.cau.find((c) => c.khoa === dacTaHinh.dong[0].khoa)!.hinh).toEqual([hinhCu]);
+  });
+});

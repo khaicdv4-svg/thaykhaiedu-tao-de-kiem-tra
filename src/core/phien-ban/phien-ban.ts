@@ -21,6 +21,15 @@ export interface MucCapNhat {
 
 export const NHAT_KY_CAP_NHAT: MucCapNhat[] = [
   {
+    so: 14,
+    ngay: '2026-12-02',
+    tieuDe: 'Sửa đề ngay trên màn Xem đề',
+    noiDung: [
+      'Mỗi câu ở màn Xem đề có thêm nút "AI soạn lại câu" (soạn lại theo đặc tả mới nhất) và "Làm lại hình" (bỏ hình cũ, lấy lại từ SGK hoặc vẽ lại). Không cần quay về màn soạn.',
+      'Sửa mô tả hình ở bước Đặc tả rồi quay lại bước Tạo đề: app giữ chữ của câu, bỏ hình cũ và hiện nút "Làm lại hình các câu này".',
+    ],
+  },
+  {
     so: 13,
     ngay: '2026-12-02',
     tieuDe: 'Tạo đề nhanh: tự đối chiếu SGK, hiện rõ từng giai đoạn',

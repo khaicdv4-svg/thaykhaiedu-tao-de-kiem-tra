@@ -459,7 +459,7 @@ export function saoChepDeSangKyMoi(dacTaDich: DacTa, phienBanDich: number, nguon
 }
 
 /** Dựng lại đề khi đặc tả đổi: giữ nội dung câu còn nguyên yêu cầu; báo câu mới, câu bị bỏ, câu đổi yêu cầu cần soạn lại. */
-export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra): { de: DeKiemTra; moi: string[]; bo: string[]; doi: string[] } {
+export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra): { de: DeKiemTra; moi: string[]; bo: string[]; doi: string[]; doiHinh: string[] } {
   // Chỉ giữ nội dung câu khi yêu cầu của câu còn y nguyên (YCCĐ, mức, hình thức, dạng, ý nhỏ).
   // Câu đổi yêu cầu thì soạn lại: câu cũ không còn đo đúng YCCĐ mới.
   const gon = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -467,20 +467,30 @@ export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra): 
   const tatCa = layNoiDung(cu);
   const noiDungCu: Record<string, NoiDungCau> = {};
   const doi: string[] = [];
+  // Câu giữ nguyên yêu cầu nhưng đặc tả đổi hình kèm (kiểu, mô tả, vai trò): giữ chữ, bỏ hình cũ để làm lại hình (02/12/2026)
+  const doiHinh: string[] = [];
+  const hinhCua = (kieu: string | undefined, moTa: string | undefined, vaiTro: string | undefined) =>
+    !kieu || kieu === 'KHONG' ? '' : `${kieu}|${gon(moTa ?? '')}|${vaiTro ?? ''}`;
   for (const c of cu.cau) {
     const r = dongMoi.get(c.khoa);
     if (!r) continue;
     const giong = gon(r.yccd) === gon(c.yccd) && r.muc === c.muc && r.hinhThuc === c.hinhThuc && r.dang === c.dang
       && JSON.stringify(r.yNho ?? null) === JSON.stringify(c.yNho ?? null);
-    if (giong) noiDungCu[c.khoa] = tatCa[c.khoa];
-    else if (c.deBai.trim()) doi.push(c.khoa);
+    if (giong) {
+      const hinhMoi = hinhCua(r.hinhKem, r.moTaHinh ?? '', r.vaiTroHinh);
+      const hinhCu = hinhCua(c.yeuCauHinh?.kieu, c.yeuCauHinh?.moTa, c.yeuCauHinh?.vaiTro);
+      if (hinhMoi !== hinhCu && c.deBai.trim()) {
+        noiDungCu[c.khoa] = { ...tatCa[c.khoa], hinh: [] };
+        doiHinh.push(c.khoa);
+      } else noiDungCu[c.khoa] = tatCa[c.khoa];
+    } else if (c.deBai.trim()) doi.push(c.khoa);
   }
   const de = taoDeTuDacTa(dacTaMoi, phienBanMoi, noiDungCu, cu.tiengViet);
   const khoaMoi = new Set(dacTaMoi.dong.map((r) => r.khoa));
   const khoaCu = new Set(cu.cau.map((c) => c.khoa));
   const moi = dacTaMoi.dong.filter((r) => !khoaCu.has(r.khoa)).map((r) => r.khoa);
   const bo = cu.cau.filter((c) => !khoaMoi.has(c.khoa)).map((c) => c.khoa);
-  return { de, moi, bo, doi };
+  return { de, moi, bo, doi, doiHinh };
 }
 
 // ---------------------------------------------------------------------------

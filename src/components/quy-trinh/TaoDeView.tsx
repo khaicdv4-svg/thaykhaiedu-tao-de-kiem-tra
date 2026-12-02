@@ -245,9 +245,10 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         const kq = dungLaiDe(moiNhat.duLieu, moiNhat.phienBan ?? 1, ban.duLieu);
         setDe(maMon === 'TIENG_VIET' && !kq.de.tiengViet ? { ...kq.de, tiengViet: taoNoiDungTiengVietRong() } : kq.de);
         setTrangThai('CAN_KIEM_TRA_LAI');
+        setCauDoiHinh(kq.doiHinh);
         const ten = (ds: string[]) => ds.map((k) => { const c = kq.de.cau.find((x) => x.khoa === k); return c ? nhanCau(c) : k; }).join(', ');
         const giu = kq.de.cau.filter((c) => c.deBai.trim()).length;
-        setThongBao(`Đặc tả đã có bản mới (phiên bản ${moiNhat.phienBan}, đề đang soạn theo phiên bản ${ban.phienBanDacTa}). App đã đổi đề sang đặc tả mới: giữ ${giu} câu không đổi yêu cầu.${kq.doi.length ? ` Câu đổi YCCĐ hoặc mức nên đã xóa nội dung cũ, cần soạn lại: ${ten(kq.doi)}.` : ''}${kq.moi.length ? ` Câu mới cần soạn: ${ten(kq.moi)}.` : ''}${kq.bo.length ? ` Đã bỏ ${kq.bo.length} câu không còn trong đặc tả.` : ''} Muốn làm đề mới hoàn toàn thì bấm "Làm lại đề trống". Soạn xong bấm Lưu.`);
+        setThongBao(`Đặc tả đã có bản mới (phiên bản ${moiNhat.phienBan}, đề đang soạn theo phiên bản ${ban.phienBanDacTa}). App đã đổi đề sang đặc tả mới: giữ ${giu} câu không đổi yêu cầu.${kq.doi.length ? ` Câu đổi YCCĐ hoặc mức nên đã xóa nội dung cũ, cần soạn lại: ${ten(kq.doi)}.` : ''}${kq.moi.length ? ` Câu mới cần soạn: ${ten(kq.moi)}.` : ''}${kq.bo.length ? ` Đã bỏ ${kq.bo.length} câu không còn trong đặc tả.` : ''}${kq.doiHinh.length ? ` Câu đổi yêu cầu hình (giữ nguyên chữ, đã bỏ hình cũ): ${ten(kq.doiHinh)}. Bấm "Làm lại hình các câu này" ở đầu màn hình.` : ''} Muốn làm đề mới hoàn toàn thì bấm "Làm lại đề trống". Soạn xong bấm Lưu.`);
       }
       // Thầy đã đổi đặc tả nên phải soạn lại: ở chế độ soạn. Đề đủ nội dung: mở thẳng màn Xem đề
       else if (ban.duLieu.cau.length && ban.duLieu.cau.every((c) => c.deBai.trim()) && !cauTrenDiaChi()) setCheDo('xem');
@@ -283,6 +284,10 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   deRef.current = de;
 
   // Mở từ màn Xem đề hoặc địa chỉ có ?cau=: chuyển sang soạn và cuộn tới đúng câu
+  /** Câu đặc tả vừa đổi yêu cầu hình, chờ làm lại hình. */
+  const [cauDoiHinh, setCauDoiHinh] = useState<string[]>([]);
+  /** Câu đang làm lại ngay trên màn Xem đề. */
+  const [dangLamCau, setDangLamCau] = useState<{ khoa: string; viec: 'soan' | 'hinh' } | null>(null);
   const moCau = (khoa: string) => {
     setCheDo('soan');
     window.setTimeout(() => cuonToiCau(khoa), 150);
@@ -643,6 +648,53 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     return daSoan > 0 ? deTam : null;
   };
 
+  /**
+   * Làm lại hình một câu ngay trên màn Xem đề (02/12/2026): bỏ hình cũ, lấy hình theo đặc tả mới nhất
+   * (SGK trước, không có thì AI vẽ; bản đồ, lược đồ không vẽ). Chữ của câu giữ nguyên.
+   */
+  const lamLaiHinhCau = async (khoa: string): Promise<boolean> => {
+    const c = de?.cau.find((x) => x.khoa === khoa);
+    if (!c) return false;
+    setDangLamCau({ khoa, viec: 'hinh' });
+    try {
+      const kieuCu = c.yeuCauHinh?.kieu ?? ((c.hinh ?? []).some((h) => h.anh) ? 'MINH_HOA' : undefined);
+      const khongHinh = { ...c, hinh: [] };
+      const kq = await layHinhTuDong(khongHinh, c.deBai, c.luaChon, c.yeuCauHinh?.moTa ?? '', kieuCu);
+      if (kq.p?.hinh?.length) {
+        suaCau(khoa, kq.p);
+        setCauDoiHinh((ds) => ds.filter((k) => k !== khoa));
+        setThongBao(`${nhanCau(c)}: đã làm lại hình theo đặc tả. Thầy cô xem lại trên đề, app tự lưu bản nháp.`);
+        return true;
+      }
+      setThongBao(`${nhanCau(c)}: ${kq.loi ?? (kq.canSgk ? 'sách không có hình phù hợp, AI không tự vẽ bản đồ, lược đồ. Thầy cô bấm "Sửa câu này" rồi "Cắt hình từ SGK".' : 'chưa làm được hình mới, hình cũ vẫn giữ.')}`);
+      return false;
+    } finally {
+      setDangLamCau(null);
+    }
+  };
+  const lamLaiHinhCacCau = async () => {
+    for (const k of [...cauDoiHinh]) await lamLaiHinhCau(k);
+  };
+  /** AI soạn lại cả câu theo đặc tả mới nhất, ngay trên màn Xem đề. Hỏi trước vì nội dung cũ bị thay. */
+  const soanLaiCau = async (khoa: string) => {
+    const c = de?.cau.find((x) => x.khoa === khoa);
+    if (!c || !window.confirm(`AI soạn lại ${nhanCau(c)} theo bản đặc tả mới nhất? Đề bài, đáp án, hướng dẫn chấm và hình của câu này sẽ được thay.`)) return;
+    setDangLamCau({ khoa, viec: 'soan' });
+    try {
+      const r = await goiJson<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: ghiChuRieng(c) }),
+      });
+      if (!r.ok || !r.j.cau) { setThongBao(`${nhanCau(c)}: ${r.j.error ?? 'AI chưa soạn lại được.'} Nội dung cũ vẫn giữ.`); return; }
+      const khongHinh = { ...c, hinh: [], deBai: xoaKhungKhoiDeBai(c.deBai, 1) };
+      suaCau(khoa, { hinh: [] });
+      await dungCauSach(khongHinh, r.j.cau);
+      setCauDoiHinh((ds) => ds.filter((k) => k !== khoa));
+      setThongBao(`${nhanCau(c)}: AI đã soạn lại theo đặc tả. Thầy cô đọc lại câu và đáp án, app tự lưu bản nháp.`);
+    } finally {
+      setDangLamCau(null);
+    }
+  };
+
   /** Đề soạn trước đây còn lược đồ AI vẽ: bỏ hình đó, AI tìm lược đồ trong SGK thay vào. */
   const [dangThayHinh, setDangThayHinh] = useState<string | null>(null);
   const thayHinhAIBangSgk = async (c: CauDe) => {
@@ -894,6 +946,14 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       </ThanhHoSoDe>}
 
       {thongBao && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{thongBao}</div>}
+      {cauDoiHinh.length > 0 && de && !lamNhanh && (
+        <div className="rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900 flex flex-wrap items-center gap-3">
+          <span className="flex-1 min-w-56">Đặc tả vừa đổi yêu cầu hình ở {cauDoiHinh.map((k) => { const c = de.cau.find((x) => x.khoa === k); return c ? nhanCau(c) : k; }).join(', ')}. Chữ của câu giữ nguyên, hình cũ đã bỏ.</span>
+          <button type="button" className={nutChinh} disabled={!!dangLamCau} onClick={() => void lamLaiHinhCacCau()}>
+            {dangLamCau?.viec === 'hinh' ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} Làm lại hình các câu này
+          </button>
+        </div>
+      )}
       {loiTai && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{loiTai}</div>}
 
       {!dangTai && !loiTai && !dacTaBan && (
@@ -1294,7 +1354,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
               <XemTruocDe de={laXemPhan ? { ...de, cau: de.cau.filter((c) => trongPhan(c.khoa)) } : de} truong={truong} tenMon={tenMon} phut={phut}
                 tieuDe={laXemPhan ? (nhung!.phan === 'viet' ? 'Xem trước Phần 3: Viết' : 'Xem trước Phần 1: Đọc hiểu') : 'Xem đề'}
                 chiPhan={laXemPhan ? (nhung!.phan as 'docHieu' | 'viet') : undefined}
-                congCu={{ lech, onSuaCau: laXemPhan ? (k) => { setXemPhan(false); window.setTimeout(() => cuonToiCau(k), 150); } : nhung ? (k) => { window.location.href = nhung.lienKet(mucCuaCau(k), k); } : moCau, hrefDacTa: (k) => hrefDacTa(k) }} />
+                congCu={{ lech, onSuaCau: laXemPhan ? (k) => { setXemPhan(false); window.setTimeout(() => cuonToiCau(k), 150); } : nhung ? (k) => { window.location.href = nhung.lienKet(mucCuaCau(k), k); } : moCau, hrefDacTa: (k) => hrefDacTa(k), ...(nhung ? {} : { onSoanLai: (k: string) => void soanLaiCau(k), onLamLaiHinh: (k: string) => void lamLaiHinhCau(k), dangLam: dangLamCau }) }} />
               {laXemPhan && MUC_TIEP[nhung!.phan] && <div className="flex flex-wrap gap-3">
                 <button type="button" className={nutPhu} onClick={() => { setXemPhan(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}><PenLine className="w-4 h-4" /> Quay lại soạn</button>
                 <Link href={nhung!.lienKet(MUC_TIEP[nhung!.phan]!)} className={nutChinh} onClick={() => { if (daSua) void gui('BAN_NHAP'); }}>{nhung!.phan === 'docHieu' ? 'Tiếp theo: Phần 2 – Đọc thành tiếng' : 'Tiếp theo: Hoàn chỉnh đề'} <ArrowRight className="w-4 h-4" /></Link>
