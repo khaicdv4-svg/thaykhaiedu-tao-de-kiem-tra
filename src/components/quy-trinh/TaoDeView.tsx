@@ -33,7 +33,7 @@ import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
 import { tomTatRaSoat, tongHopRaSoat } from '@/core/de/ra-soat-truoc-xuat';
-import { dangLamNhanh, dungLamNhanh } from '@/core/ho-so-de/lam-nhanh';
+import { dangLamNhanh, dungLamNhanh, type GiaiDoanLamNhanh } from '@/core/ho-so-de/lam-nhanh';
 import { soHinhHoTroToiDa } from '@/core/de/kien-thuc-to';
 import { ThanhLamNhanh } from '@/components/quy-trinh/ThanhLamNhanh';
 import { uocLuongDanTrangDe } from '@/core/de/xuat-word';
@@ -437,9 +437,9 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   // Rà soát cả đề trước khi xuất: đối chiếu SGK mọi câu (3 câu một lượt), gom với lỗi ma trận và cảnh báo chất lượng
   const [raSoatDang, setRaSoatDang] = useState<{ xong: number; tong: number } | null>(null);
   const NHAN_MUC_RA_SOAT: Record<string, string> = { CAN_SUA: 'cần sửa', CAN_XEM: 'cần xem lại', CHUA_DOI_CHIEU: 'chưa đối chiếu', CHUA_DU_CAN_CU: 'chưa đủ căn cứ trong sách' };
-  const raSoatCaDe = async () => {
-    if (!de) return;
-    const cauCanDoi = de.cau.filter((c) => c.deBai.trim());
+  const raSoatCaDe = async (deDung: DeKiemTra | null = de) => {
+    if (!deDung) return;
+    const cauCanDoi = deDung.cau.filter((c) => c.deBai.trim());
     setRaSoatDang({ xong: 0, tong: cauCanDoi.length });
     try {
       for (let i = 0; i < cauCanDoi.length; i += 3) {
@@ -533,11 +533,11 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const d = dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa);
     return maMon === 'TIENG_VIET' && /đọc hiểu/i.test(`${d?.baiKiemTra ?? ''} ${d?.phan ?? ''}`);
   };
-  const taoDeBangAI = async (vietLaiTatCa = false) => {
-    if (!de || !dacTaBan) return;
+  const taoDeBangAI = async (vietLaiTatCa = false, tuyChon: { giuCheDo?: boolean } = {}): Promise<DeKiemTra | null> => {
+    if (!de || !dacTaBan) return null;
     const ds = layCauTrongDeAI(de.cau, trongPhan, vietLaiTatCa);
-    if (!ds.length) return;
-    if (vietLaiTatCa && !window.confirm(`AI viết lại cả ${ds.length} câu? Nội dung đang có sẽ được thay.`)) return;
+    if (!ds.length) return null;
+    if (vietLaiTatCa && !window.confirm(`AI viết lại cả ${ds.length} câu? Nội dung đang có sẽ được thay.`)) return null;
     const baiDoc = de.tiengViet?.baiDocHieu;
     let deTam: DeKiemTra = de;
     const loi: string[] = [];
@@ -636,10 +636,11 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const daSoan = soDaSoan;
     if (daSoan > 0) await gui('BAN_NHAP', deTam);
     const soLech = Object.keys(lechTungCau(dacTaBan.duLieu, deTam)).length;
-    if (daSoan > 0 && !loi.length) { if (!nhung) setCheDo('xem'); else if (coXemPhan) { setXemPhan(true); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+    if (daSoan > 0 && !loi.length && !tuyChon.giuCheDo) { if (!nhung) setCheDo('xem'); else if (coXemPhan) { setXemPhan(true); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
     setThongBao(daSoan
       ? `AI đã soạn ${daSoan}/${ds.length} câu cùng đáp án và đã lưu bản nháp.${ds.length - daSoan ? ` Còn ${ds.length - daSoan} câu chưa soạn được (xem danh sách bên dưới).` : ''}${loi.length > ds.length - daSoan ? ' Có câu đã soạn nhưng chưa vẽ được hình (xem bên dưới).' : ''} ${soLech ? `Có ${soLech} câu cần xem lại (đánh dấu đỏ ở màn Xem đề).` : ''} Thầy cô xem lại cả đề, bấm "Sửa câu này" ở câu cần sửa, xem đúng rồi xuất Word.`
       : 'AI chưa soạn được câu nào. Xem lí do bên dưới.');
+    return daSoan > 0 ? deTam : null;
   };
 
   /** Đề soạn trước đây còn lược đồ AI vẽ: bỏ hình đó, AI tìm lược đồ trong SGK thay vào. */
@@ -763,6 +764,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const conTrong = de ? demCauConTrong(de.cau.filter((c) => trongPhan(c.khoa))) : 0;
   // Tạo đề nhanh: khung đề dựng xong thì AI soạn ngay các câu còn trống, xong mở Xem đề
   const [lamNhanh, setLamNhanh] = useState(false);
+  const [giaiDoanNhanh, setGiaiDoanNhanh] = useState<GiaiDoanLamNhanh>('SOAN');
   const daChayNhanh = useRef(false);
   useEffect(() => { setLamNhanh(!nhung && sanSang && dangLamNhanh(maMon, ky, 'TAO_DE')); }, [nhung, sanSang, maMon, ky]);
   const dungNhanh = (lyDo?: string) => {
@@ -775,8 +777,26 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     if (loiTai || dacTaDangSua || !dacTaBan) { daChayNhanh.current = true; dungNhanh(`Tạo đề nhanh dừng ở bước Tạo đề: ${loiTai ?? (dacTaDangSua ? 'bản đặc tả đang sửa dở, chưa lưu.' : 'chưa có bản đặc tả đã lưu.')}`); return; }
     if (!de) return; // chờ app dựng khung đề
     daChayNhanh.current = true;
-    if (!conTrong) { dungNhanh(); setCheDo('xem'); return; }
-    void taoDeBangAI().finally(() => dungLamNhanh(maMon, ky)).then(() => setLamNhanh(false));
+    void (async () => {
+      try {
+        let deDoi: DeKiemTra | null = de;
+        if (conTrong) {
+          setGiaiDoanNhanh('SOAN');
+          deDoi = await taoDeBangAI(false, { giuCheDo: true });
+        }
+        if (deDoi && deDoi.cau.some((c) => c.deBai.trim())) {
+          setGiaiDoanNhanh('DOI_CHIEU');
+          await raSoatCaDe(deDoi);
+          setThongBao('Đã soạn xong và đối chiếu SGK từng câu. Khung "Rà soát đề" ở đầu bản xem cho biết câu nào cần sửa. App không tự sửa câu nào, thầy cô quyết định.');
+        }
+        setGiaiDoanNhanh('XEM');
+        setCheDo('xem');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } finally {
+        dungLamNhanh(maMon, ky);
+        setLamNhanh(false);
+      }
+    })();
   }, [lamNhanh, napXong, dangTai, loiTai, dacTaDangSua, dacTaBan, de, conTrong]);
 
   // Nút "Chia đều đáp án A–D": dùng cho đề đã soạn trước đây hoặc sau khi thầy cô sửa tay
@@ -855,10 +875,22 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   return (
     <div className="space-y-4 max-w-6xl mx-auto pb-8">
       {!nhung && <TienTrinh5Buoc buocHienTai={4} daXong={[1, 2, 3]} choBam />}
-      {lamNhanh && <ThanhLamNhanh buoc="TAO_DE" viec={taoDeAI?.dang ? `AI đang soạn ${taoDeAI.xong}/${taoDeAI.tong} câu (3 câu cùng lúc)…` : 'Đang dựng khung đề từ bản đặc tả…'} onDung={() => dungNhanh()} />}
+      {lamNhanh && (
+        <ThanhLamNhanh
+          buoc="TAO_DE"
+          giaiDoan={giaiDoanNhanh}
+          viec={raSoatDang
+            ? `Đang đối chiếu câu với SGK, YCCĐ và phạm vi đã học (${raSoatDang.xong}/${raSoatDang.tong}, 3 câu một lượt)…`
+            : taoDeAI?.dang
+              ? `AI đang soạn đề bài, đáp án, hướng dẫn chấm (${taoDeAI.xong}/${taoDeAI.tong} câu, 3 câu cùng lúc)…`
+              : 'Đang dựng khung đề từ bản đặc tả…'}
+          tienDo={raSoatDang ?? (taoDeAI?.dang ? { xong: taoDeAI.xong, tong: taoDeAI.tong } : null)}
+          onDung={() => dungNhanh()}
+        />
+      )}
 
       {!nhung && <ThanhHoSoDe mon={maMon} ky={ky} ghiChu={dacTaBan?.phienBan ? `Đặc tả phiên bản ${dacTaBan.phienBan}` : undefined} dangTai={dangTai} trangThai={de ? nhan : null}>
-        {de && dacTaBan ? thanhCongCu : null}
+        {de && dacTaBan && !lamNhanh ? thanhCongCu : null}
       </ThanhHoSoDe>}
 
       {thongBao && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{thongBao}</div>}
@@ -906,7 +938,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
           </div>}
           {nhung?.phan === 'hoanChinh' && <div className="the-tke px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-700">{thanhCongCu}</div>}
 
-          {cheDo === 'soan' && (<>
+          {cheDo === 'soan' && !lamNhanh && (<>
           {nhung?.phan !== 'thanhTieng' && (!!nhung || !conTrong || (taoDeAI && !taoDeAI.dang && taoDeAI.loi.length > 0) || !!goiYNH?.tin || (goiYNH && goiYNH.ds.length > 0)) && (() => {
             const daCo = nhomOTheoCau(de.cau.filter((c) => trongPhan(c.khoa))).filter((ds) => ds.every((c) => c.deBai.trim())).length;
             return (
@@ -1205,7 +1237,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                       <div className="font-semibold">Rà soát cả đề trước khi xuất</div>
                       <div>{tomTatRaSoat(raSoatDe)}</div>
                     </div>
-                    <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe()}>
+                    <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe(de)}>
                       {raSoatDang ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                       {raSoatDang ? `Đang đối chiếu ${raSoatDang.xong}/${raSoatDang.tong} câu` : raSoatDe.chuaDoiChieu === raSoatDe.tong ? 'Đối chiếu SGK cả đề' : 'Đối chiếu lại cả đề'}
                     </button>

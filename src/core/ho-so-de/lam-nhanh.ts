@@ -64,3 +64,22 @@ export function dungLamNhanh(mon: string, ky: string): void {
   try { window.sessionStorage.removeItem(khoa(mon, ky)); } catch { /* bỏ qua */ }
   phat();
 }
+
+/**
+ * Các giai đoạn người dùng thấy khi tạo đề nhanh (cải tiến 02/12/2026).
+ * Cờ lưu vẫn chỉ có 3 bước (MA_TRAN, DAC_TA, TAO_DE); bước 4 được chia nhỏ để hiển thị: AI soạn câu → đối chiếu SGK → mở Xem đề.
+ */
+export type GiaiDoanLamNhanh = 'MA_TRAN' | 'DAC_TA' | 'SOAN' | 'DOI_CHIEU' | 'XEM';
+
+export const GIAI_DOAN_LAM_NHANH: { ma: GiaiDoanLamNhanh; ten: string; moTa: string }[] = [
+  { ma: 'MA_TRAN', ten: 'Ma trận riêng', moTa: 'Lấy ma trận chung của tổ, gợi ý YCCĐ cho câu còn trống, kiểm tra số câu, số điểm rồi lưu.' },
+  { ma: 'DAC_TA', ten: 'Bản đặc tả', moTa: 'Ghép từng câu với bài học, tuần, trang SGK theo phân phối chương trình rồi lưu.' },
+  { ma: 'SOAN', ten: 'AI soạn câu', moTa: 'Soạn đề bài, phương án, đáp án và hướng dẫn chấm cho từng câu theo đặc tả.' },
+  { ma: 'DOI_CHIEU', ten: 'Đối chiếu SGK', moTa: 'So từng câu với SGK, YCCĐ và phạm vi đã học. Câu lệch được đánh dấu, app không tự sửa.' },
+  { ma: 'XEM', ten: 'Xem đề', moTa: 'Mở bản xem trước để thầy cô đọc lại, sửa câu được đánh dấu rồi xuất Word.' },
+];
+
+/** Bước lưu trong cờ → giai đoạn hiển thị mặc định. */
+export function giaiDoanTuBuoc(buoc: BuocLamNhanh): GiaiDoanLamNhanh {
+  return buoc === 'TAO_DE' ? 'SOAN' : buoc;
+}

@@ -21,6 +21,16 @@ export interface MucCapNhat {
 
 export const NHAT_KY_CAP_NHAT: MucCapNhat[] = [
   {
+    so: 13,
+    ngay: '2026-12-02',
+    tieuDe: 'Tạo đề nhanh: tự đối chiếu SGK, hiện rõ từng giai đoạn',
+    noiDung: [
+      'Bảng tiến trình mới gồm 5 giai đoạn: Ma trận riêng, Bản đặc tả, AI soạn câu, Đối chiếu SGK, Xem đề. Giai đoạn nào xong, đang làm gì, được bao nhiêu câu đều hiện ngay trên bảng.',
+      'AI soạn xong thì app tự đối chiếu từng câu với SGK, YCCĐ và phạm vi đã học. Câu lệch được đánh dấu trong khung Rà soát đề, app không tự sửa.',
+      'Trong lúc tạo đề nhanh, màn hình chỉ còn bảng tiến trình. Xong thì mở thẳng bản Xem đề.',
+    ],
+  },
+  {
     so: 12,
     ngay: '2026-11-26',
     tieuDe: 'Phần 2 Đọc thành tiếng: tạo câu hỏi dùng được ngay',
