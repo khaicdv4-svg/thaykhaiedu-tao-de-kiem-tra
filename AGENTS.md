@@ -1,3 +1,7 @@
+## Trước khi làm việc với ThayKhaiEdu
+
+Đọc [Lộ trình phát triển 2027–2036](docs/Lo-trinh-2027-2036.md) và xác định phần liên quan đến nhiệm vụ. Giữ quyền duyệt của giáo viên, bảo đảm truy xuất nguồn từng câu và khả năng thay đổi mô hình AI. Nếu đề xuất khác với định hướng, nêu rõ lý do và tác động. Các mốc là kế hoạch dự kiến. Kiểm tra mã và kết quả thử nghiệm để xác định tính năng đã có.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

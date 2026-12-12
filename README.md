@@ -1,5 +1,7 @@
 # Xưởng sản xuất đề kiểm tra AI – ThayKhaiEdu
 
+**Dành cho AI và người phát triển** — Đọc [quy tắc dự án](AGENTS.md) và [Lộ trình phát triển 2027–2036](docs/Lo-trinh-2027-2036.md) trước khi đề xuất hoặc thực hiện thay đổi.
+
 Ứng dụng web giúp giáo viên tiểu học (lớp 1–5) lập ma trận, bản đặc tả, tạo đề kiểm tra, kiểm định và xuất bản đề. Căn cứ Chương trình GDPT 2018 và Thông tư 27/2020/TT-BGDĐT. AI chỉ hỗ trợ, giáo viên quyết định cuối cùng.
 
 ## Một bản duy nhất
