@@ -29,6 +29,7 @@ import { DANH_SACH_KY, type KyDung } from '@/core/matrix/dung-tu-chuong-trinh';
 import { xepDongTheoCau, type DacTa } from '@/core/dac-ta/dac-ta';
 import { cauTrenDiaChi, cuonToiCau, docHoSoDe, duongDanCau, luuHoSoDe } from '@/core/ho-so-de/ho-so-de';
 import { ThanhHoSoDe, nutCheDo } from '@/components/ui/ThanhHoSoDe';
+import { tongHopPhi, type LuotAI } from '@/core/services/ai/cau-hinh-ai';
 import { useAuth } from '@/core/contexts/AuthContext';
 import { khoaThuocPhan, mucCuaCau, type MucTV, type NhungTV } from '@/components/quy-trinh/nhung';
 import { kiemTraChatLuongToanDe } from '@/core/de/chat-luong-de';
@@ -139,12 +140,13 @@ async function goiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolea
  * hoanChinh: xem cả đề như bản in, sửa câu nào thì mở đúng phần, xuất Word, gửi duyệt.
  */
 export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
-  const { khoiLamViec } = useAuth();
+  const { khoiLamViec, profile } = useAuth();
   const [maMon, setMaMon] = useState('TOAN');
   const [ky, setKy] = useState<KyDung>('CUOI_HK1');
   // Chỉ nạp sau khi đọc hồ sơ đề (môn, kì), tránh nạp nhầm môn mặc định rồi ghi đè
   const [sanSang, setSanSang] = useState(false);
   const lanNap = useRef(0);
+  const lanSuaTay = useRef(0);
   const [dangTai, setDangTai] = useState(false);
   const [napXong, setNapXong] = useState(false);
   const [loiTai, setLoiTai] = useState<string | null>(null);
@@ -152,6 +154,29 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const [de, setDe] = useState<DeKiemTra | null>(null);
   const [trangThai, setTrangThai] = useState<TrangThaiDe>('BAN_NHAP');
   const [deId, setDeId] = useState<string | null>(null);
+  // Chỉ lưu số liệu sử dụng trong thẻ trình duyệt, không lưu đề hoặc khóa.
+  const khoaPhi = JSON.stringify(['phi-ai-v1', profile.id, khoiLamViec, maMon, ky, dacTaBan?.id]);
+  const [phi, setPhi] = useState<{ key: string; ds: LuotAI[] }>({ key: '', ds: [] });
+  const docPhi = (key: string): LuotAI[] => {
+    try {
+      const ds = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+      return Array.isArray(ds) ? ds : [];
+    } catch { return []; }
+  };
+  useEffect(() => { setPhi({ key: khoaPhi, ds: docPhi(khoaPhi) }); }, [khoaPhi]);
+  const tongPhi = tongHopPhi(phi.key === khoaPhi ? phi.ds : []);
+  const goiCoPhi = async <T,>(url: string, init: RequestInit) => {
+    const r = await goiJson<T & { luotAI?: LuotAI[] }>(url, init);
+    const moi = r.j.luotAI;
+    if (moi?.length) {
+      const ds = [...docPhi(khoaPhi), ...moi];
+      try {
+        sessionStorage.setItem(khoaPhi, JSON.stringify(ds));
+        setPhi(cu => cu.key === khoaPhi ? { key: khoaPhi, ds } : cu);
+      } catch { setPhi(cu => cu.key === khoaPhi ? { ...cu, ds: [...cu.ds, ...moi] } : cu); }
+    }
+    return r;
+  };
   const [ketQua, setKetQua] = useState<KetQuaKiemDinhDe | null>(null);
   const [thongBao, setThongBao] = useState<string | null>(null);
   const [dangGui, setDangGui] = useState(false);
@@ -208,6 +233,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setDe(null);
     setDacTaBan(null);
     setSach({});
+    setTaoDeAI(null);
     setDacTaDangSua(null);
     setDaSua(false);
     setBaiDocChon(null);
@@ -270,6 +296,13 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setThongBao((t) => `${t ? `${t} ` : ''}Đã lấy bài đọc chọn ở bước 1 (${kq.doi.join(', ')}). Bài đọc hiểu đổi thì thầy cô xem lại các câu đọc hiểu.`);
   }, [de, dangTai, baiDocChon, maMon]);
 
+  useEffect(() => {
+    if (!daSua) return;
+    const nhac = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
+    window.addEventListener('beforeunload', nhac);
+    return () => window.removeEventListener('beforeunload', nhac);
+  }, [daSua]);
+
   // Tự lưu bản nháp 3 giây sau lần sửa cuối (đề đang khóa ở các bước duyệt thì không tự lưu)
   useEffect(() => {
     if (!daSua || !de || !dacTaBan || dangTai || dangGui || dacTaDangSua || GHI_CHU_KHOA[trangThai]) return;
@@ -304,6 +337,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   const taoMoi = () => {
     if (!dacTaBan) return;
     if (de && de.cau.some((c) => c.deBai.trim()) && !window.confirm('Xóa hết nội dung đang soạn và làm lại đề trống theo đặc tả mới nhất? Đề đã duyệt trước đây vẫn giữ trong kho đề.')) return;
+    lanSuaTay.current++;
     setDe(taoDeTuDacTa(dacTaBan.duLieu, dacTaBan.phienBan ?? 1, {}, undefined, khoiLamViec));
     setTrangThai('BAN_NHAP');
     setDaSua(true);
@@ -327,6 +361,9 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
           setDangXoa(false);
           if (!r.ok) { setThongBao(`Chưa xóa được: ${r.j.error ?? 'lỗi không rõ'}`); return; }
         }
+        lanSuaTay.current++;
+        try { sessionStorage.removeItem(khoaPhi); } catch { /* thẻ chặn lưu */ }
+        setPhi({ key: khoaPhi, ds: [] });
         setDe(null);
         setDeId(null);
         setTrangThai('BAN_NHAP');
@@ -388,7 +425,8 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setSach((g) => ({ ...g, [c.khoa]: {} }));
     setMoNganHang(null);
   };
-  const suaCau = (khoa: string, p: Partial<NoiDungCau>) => {
+  const suaCau = (khoa: string, p: Partial<NoiDungCau>, tuLoAI = false) => {
+    if (!tuLoAI) lanSuaTay.current++;
     setDe((d) => (d ? { ...d, cau: d.cau.map((c) => (c.khoa === khoa ? { ...c, ...p } : c)) } : d));
     setTrangThai((t) => trangThaiDeSauKhiSua(t));
     setDaSua(true);
@@ -425,7 +463,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     kh ? `SGK${kh.tap ? ` tập ${kh.tap}` : ''} tr. ${kh.tu}${kh.den > kh.tu ? `–${kh.den}` : ''}${co ? `, có chữ ${co.length} trang` : ''}` : undefined;
   const soanTuSach = async (c: CauDe) => {
     setSach((g) => ({ ...g, [c.khoa]: { dang: 'soan' } }));
-    const r = await goiJson<{ cau?: NonNullable<KetQuaSach['soan']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/soan-cau', {
+    const r = await goiCoPhi<{ cau?: NonNullable<KetQuaSach['soan']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/soan-cau', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: ghiChuRieng(c) }),
     });
     if (!r.ok || !r.j.cau) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa soạn được.', thieu: r.j.thieu } })); return; }
@@ -446,7 +484,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const yeuCau: KetQuaSach = { dang: 'doi', dau };
     setSach((g) => ({ ...g, [c.khoa]: yeuCau }));
     const nhan = (kq: KetQuaSach) => setSach((g) => g[c.khoa] === yeuCau ? { ...g, [c.khoa]: { ...kq, dau } } : g);
-    const r = await goiJson<{ nguon?: string[]; ketQua?: NonNullable<KetQuaSach['doi']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/doi-chieu-sach', {
+    const r = await goiCoPhi<{ nguon?: string[]; ketQua?: NonNullable<KetQuaSach['doi']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/doi-chieu-sach', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), cau: { coHinh: !!c.hinh?.length || !!c.yeuCauHinh, anh: guiHinh ? c.hinh?.map(h => h.anh) : undefined, deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham }, ...((laCauDocHieu(c) || dongDacTaCua(c).phanTV === 'docHieu') && ban?.tiengViet?.baiDocHieu?.noiDung?.trim() ? { baiDoc: ban.tiengViet.baiDocHieu } : {}) }),
     });
     if (!r.ok || !r.j.ketQua) { nhan({ loi: r.j.error ?? 'AI chưa đối chiếu được.', thieu: r.j.thieu }); return null; }
@@ -558,6 +596,9 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     if (!ds.length) return null;
     if (vietLaiTatCa && !window.confirm(`AI viết lại cả ${ds.length} câu? Nội dung đang có sẽ được thay.`)) return null;
     const baiDoc = de.tiengViet?.baiDocHieu;
+    const luot = lanNap.current;
+    const sua = lanSuaTay.current;
+    const conHieuLuc = () => luot === lanNap.current && sua === lanSuaTay.current;
     let deTam: DeKiemTra = de;
     const loi: string[] = [];
     let xong = 0;
@@ -569,7 +610,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const soanMot = async (c: CauDe) => {
       const docHieu = laCauDocHieu(c);
       if (docHieu && !baiDoc?.noiDung?.trim()) { loi.push(`${nhanCau(c)}: chưa có bài đọc hiểu, chọn bài đọc trước.`); return; }
-      const goiAI = (ghiChuThem?: string) => goiJson<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
+      const goiAI = (ghiChuThem?: string) => goiCoPhi<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: [ghiChuRieng(c), ghiChuThem].filter(Boolean).join('. ') || undefined, ...(docHieu ? { baiDoc } : {}) }),
       });
@@ -618,26 +659,35 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       } else if (p.deBai && soKhungTrongDeBai(p.deBai).length && !(c.hinh ?? []).length && !c.yeuCauHinh) {
         p = { ...p, deBai: xoaKhungKhoiDeBai(p.deBai, 1) };
       }
+      if (!conHieuLuc()) return;
       deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === c.khoa ? { ...y, ...p } : y)) };
-      suaCau(c.khoa, p);
+      suaCau(c.khoa, p, true);
       soDaSoan++;
       daSoanKhoa.add(c.khoa);
     };
     // Soạn ba câu cùng lúc cho nhanh
     let i = 0;
     await Promise.all(Array.from({ length: Math.min(3, ds.length) }, async () => {
-      while (i < ds.length) {
+      while (i < ds.length && conHieuLuc()) {
         const c = ds[i++];
         try { await soanMot(c); } catch (e) { loi.push(`${nhanCau(c)}: ${e instanceof Error ? e.message : String(e)}`); }
+        if (!conHieuLuc()) return;
         xong++;
         setTaoDeAI({ dang: true, xong, tong: ds.length, loi: [...loi] });
       }
     }));
+    if (!conHieuLuc()) {
+      if (luot === lanNap.current) {
+        setTaoDeAI(null);
+        setThongBao('Đã dừng lượt soạn vì đề vừa thay đổi. Các chỉnh sửa được giữ lại. Có thể soạn tiếp câu trống.');
+      }
+      return null;
+    }
     // Đáp án trắc nghiệm phân bố đều, không dồn vào một chữ (thầy Khái yêu cầu 01/12/2026): chỉ đảo các câu AI vừa soạn
     for (const [k, moi] of chiaDeuDapAn(deTam.cau, daSoanKhoa)) {
       const p2: Partial<NoiDungCau> = { luaChon: moi.luaChon, dapAn: moi.dapAn };
       deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === k ? { ...y, ...p2 } : y)) };
-      suaCau(k, p2);
+      suaCau(k, p2, true);
     }
     // Đề vượt số trang của tổ (Khoa học, LS&ĐL, Công nghệ 2 trang; Toán 3 trang): bỏ bớt hình hỗ trợ, giữ số trang (skill: "thiếu chỗ thì bỏ hình")
     if (maMon !== 'TIENG_VIET') {
@@ -647,13 +697,19 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         if (!cu) continue;
         const bo: Partial<NoiDungCau> = { hinh: [], deBai: xoaKhungKhoiDeBai(cu.deBai, 1) };
         deTam = { ...deTam, cau: deTam.cau.map((y) => (y.khoa === k ? { ...y, ...bo } : y)) };
-        suaCau(k, bo);
+        suaCau(k, bo, true);
         loi.push(`${nhanCau(cu)}: đã bỏ hình minh hoạ để đề không vượt số trang quy định.`);
       }
     }
     setTaoDeAI({ dang: false, xong, tong: ds.length, loi });
     const daSoan = soDaSoan;
-    if (daSoan > 0) await gui('BAN_NHAP', deTam);
+    if (daSoan > 0 && !(await gui('BAN_NHAP', deTam))) {
+      setDaSua(true);
+      setLoiTuLuu(true);
+      setThongBao('Đã soạn được câu nhưng chưa lưu được bản nháp. Giữ trang này mở và bấm Lưu lại khi kết nối ổn định.');
+      return null;
+    }
+    if (!conHieuLuc()) return null;
     const soLech = Object.keys(lechTungCau(dacTaBan.duLieu, deTam, khoiLamViec)).length;
     if (daSoan > 0 && !loi.length && !tuyChon.giuCheDo) { if (!nhung) setCheDo('xem'); else if (coXemPhan) { setXemPhan(true); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
     setThongBao(daSoan
@@ -695,7 +751,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     if (!c || !window.confirm(`AI soạn lại ${nhanCau(c)} theo bản đặc tả mới nhất? Đề bài, đáp án, hướng dẫn chấm và hình của câu này sẽ được thay.`)) return;
     setDangLamCau({ khoa, viec: 'soan' });
     try {
-      const r = await goiJson<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
+      const r = await goiCoPhi<{ cau?: NonNullable<KetQuaSach['soan']> }>('/api/de-kiem-tra/soan-cau', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: ghiChuRieng(c) }),
       });
       if (!r.ok || !r.j.cau) { setThongBao(`${nhanCau(c)}: ${r.j.error ?? 'AI chưa soạn lại được.'} Nội dung cũ vẫn giữ.`); return; }
@@ -741,6 +797,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   };
 
   const suaTiengViet = (g: NoiDungTiengViet) => {
+    lanSuaTay.current++;
     setDe((d) => (d ? { ...d, tiengViet: g } : d));
     setTrangThai((t) => trangThaiDeSauKhiSua(t));
     setDaSua(true);
@@ -959,6 +1016,20 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         {de && dacTaBan && !lamNhanh ? thanhCongCu : null}
       </ThanhHoSoDe>}
 
+      {tongPhi.so > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">
+          <details>
+            <summary className="cursor-pointer">Soạn và phản biện · {tongPhi.so} lượt · {tongPhi.thieu === tongPhi.so ? 'Chưa tính được phí' : `Ước tính ${tongPhi.usd.toFixed(6)} USD`}</summary>
+            <p className="mt-2 text-xs">Theo đặc tả trong thẻ này, gồm các lần AI trả kết quả và lần soạn lại. Chưa gồm tạo hình, các công cụ khác hoặc phí không được cổng báo. {tongPhi.thieu > 0 && `${tongPhi.thieu} lượt thiếu giá hoặc token.`}</p>
+            {[...new Set(phi.ds.map(x => x.ten))].map(ten => {
+              const nhom = phi.ds.filter(x => x.ten === ten);
+              const t = tongHopPhi(nhom);
+              return <p key={ten}>{ten} · {t.so} lượt · {t.thieu === t.so ? 'chưa rõ phí' : t.usd.toFixed(6) + ' USD'} · trung bình {(nhom.reduce((a, x) => a + x.ms, 0) / t.so / 1000).toFixed(1)} giây</p>;
+            })}
+          </details>
+          {tongPhi.bao.map(x => <p key={x} role="status" className="text-amber-800">{x}</p>)}
+        </div>
+      )}
       {thongBao && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{thongBao}</div>}
       {cauDoiHinh.length > 0 && de && !lamNhanh && (
         <div className="rounded-xl border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900 flex flex-wrap items-center gap-3">

@@ -16,7 +16,8 @@ import {
   type ViecAI,
 } from '@/core/services/ai/cau-hinh-ai';
 import { coBiMatMayChu, giaiMaKhoa, maHoaKhoa } from '@/lib/ai/ma-hoa-khoa';
-import { goiModel, thuModel, type KetQuaAI, type YeuCauAI } from '@/lib/ai/goi-ai';
+import { DE_THU, chamThu, phiToken } from '@/core/services/ai/cau-hinh-ai';
+import { goiCoDuPhong, goiModel, thuModel, type KetQuaAI, type YeuCauAI } from '@/lib/ai/goi-ai';
 import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
 import { doiLopTrongLoiNhac } from '@/core/khoi-lam-viec';
 
@@ -124,7 +125,7 @@ export async function trangThaiViecAI(viec: ViecAI): Promise<{ daCauHinh: boolea
 }
 
 /** Gọi AI cho một việc: tự chọn model theo Cài đặt AI của trường. */
-export async function goiAITheoViec(viec: ViecAI, yeuCau: YeuCauAI): Promise<KetQuaAI & { model: ModelAI }> {
+export async function goiAITheoViec(viec: ViecAI, yeuCau: YeuCauAI): Promise<KetQuaAI & { model: ModelAI; bao?: string }> {
   const { cauHinh, khoa } = await layKhoaDaLuu();
   if (!khoa) throw new Error('Chưa cấu hình khóa AI. Tổ trưởng vào Cài đặt AI để nhập khóa.');
   const m = chonModelChoViec(cauHinh, viec);
@@ -132,18 +133,24 @@ export async function goiAITheoViec(viec: ViecAI, yeuCau: YeuCauAI): Promise<Ket
   // Lời nhắc viết sẵn cho khối 4: đổi "lớp 4", "khối 4" sang khối đang làm việc
   const khoi = await layKhoiLamViec();
   const yc = khoi === 4 ? yeuCau : { ...yeuCau, heThong: yeuCau.heThong && doiLopTrongLoiNhac(yeuCau.heThong, khoi), noiDung: yeuCau.giuNguyenNoiDung ? yeuCau.noiDung : doiLopTrongLoiNhac(yeuCau.noiDung, khoi) };
+  if (yc.choDuPhong && (viec === 'SOAN_DE' || viec === 'PHAN_BIEN')) return goiCoDuPhong(m, cauHinh.models, khoa, yc);
   const kq = await goiModel(m, khoa, yc);
   return { ...kq, model: m };
 }
 
 /** Thử một model (tổ trưởng). Dùng khóa vừa gõ nếu có, không thì khóa đã lưu. */
-export async function thuModelBangKhoa(model: unknown, khoaVuaGo?: string): Promise<KetQuaAI> {
+export async function thuModelBangKhoa(model: unknown, khoaVuaGo?: string, doiSanh = false): Promise<KetQuaAI & { diem?: number; usd?: number | null }> {
   await layNguoiSua();
   const [m] = lamSachModels([model]);
+  delete m.duPhong;
   const loi = kiemTraCauHinh({ models: [m], phanViec: { MAC_DINH: m.id } });
   if (loi.length) throw new Error(loi.join('\n'));
   let khoa = khoaVuaGo?.trim() || null;
   if (!khoa) khoa = (await layKhoaDaLuu()).khoa;
   if (!khoa) throw new Error('Chưa có khóa API. Nhập khóa ở mục 1 rồi bấm Kiểm tra.');
+  if (doiSanh) {
+    const k = await goiModel(m, khoa, { noiDung: DE_THU, toiDaToken: 350, choToiDa: 45000 });
+    return { ...k, diem: chamThu(k.traLoi), usd: phiToken(m, k) };
+  }
   return thuModel(m, khoa);
 }

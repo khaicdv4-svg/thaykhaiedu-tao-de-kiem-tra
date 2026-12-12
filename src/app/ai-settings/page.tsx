@@ -10,6 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, ListPlus, Loader2, Plug, Save, Trash2, TriangleAlert, Workflow, XCircle } from 'lucide-react';
 import { useAuth } from '@/core/contexts/AuthContext';
 import {
+  choPhepDuPhong, ngayConLai,
   DANH_SACH_VIEC,
   MODEL_MAU_APILIT,
   PHAN_VIEC_DE_XUAT,
@@ -78,7 +79,14 @@ export default function CaiDatAIPage() {
     );
   }
 
-  const suaModel = (id: string, thayDoi: Partial<ModelAI>) => setModels((ds) => ds.map((m) => (m.id === id ? { ...m, ...thayDoi } : m)));
+  const suaModel = (id: string, thayDoi: Partial<ModelAI>) => {
+    const doiDich = 'diaChiCong' in thayDoi || 'modelId' in thayDoi || 'chuan' in thayDoi;
+    setModels(ds => ds.map(m => {
+      if (m.id === id) return { ...m, ...(doiDich ? { duPhong: undefined, ngungTu: undefined, docAnh: false } : {}), ...thayDoi };
+      return doiDich && m.duPhong === id ? { ...m, duPhong: undefined } : m;
+    }));
+    setThu(t => { const moi = { ...t }; delete moi[id]; return moi; });
+  };
 
   const doiChuan = (m: ModelAI, chuan: ChuanGoi) => {
     let dc = m.diaChiCong.replace(/\/+$/, '');
@@ -88,7 +96,8 @@ export default function CaiDatAIPage() {
   };
 
   const xoaModel = (id: string) => {
-    setModels((ds) => ds.filter((m) => m.id !== id));
+    setThu(t => { const moi = { ...t }; delete moi[id]; return moi; });
+    setModels((ds) => ds.filter((m) => m.id !== id).map(m => m.duPhong === id ? { ...m, duPhong: undefined } : m));
     setPhanViec((pv) => {
       const moi = { ...pv };
       (Object.keys(moi) as ViecAI[]).forEach((k) => {
@@ -112,22 +121,23 @@ export default function CaiDatAIPage() {
   };
 
   const themCaBo = () => {
+    setThu({});
     setModels(MODEL_MAU_APILIT.map((m) => ({ ...m })));
     setPhanViec({ ...PHAN_VIEC_DE_XUAT });
   };
 
-  const kiemTraModel = async (m: ModelAI) => {
+  const kiemTraModel = async (m: ModelAI, doiSanh = false) => {
     setThu((t) => ({ ...t, [m.id]: { dang: true } }));
     try {
       const r = await fetch('/api/ai-settings/kiem-tra', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: m, khoaVuaGo: khoaMoi || undefined }),
+        body: JSON.stringify({ model: m, doiSanh, khoaVuaGo: khoaMoi || undefined }),
       }).then((x) => x.json());
       setThu((t) => ({
         ...t,
         [m.id]: r.ok
-          ? { dang: false, ok: true, text: `Chạy được (${(r.thoiGianMs / 1000).toFixed(1)} giây), model trả lời: "${r.traLoi}"` }
+          ? { dang: false, ok: !doiSanh || r.diem === 4, text: doiSanh ? `Toán mẫu · ${r.diem}/4 đúng · ${(r.thoiGianMs / 1000).toFixed(1)} giây · ${r.usd == null ? 'chưa đủ dữ liệu phí' : r.usd.toFixed(6) + ' USD'}` : `Chạy được (${(r.thoiGianMs / 1000).toFixed(1)} giây), model trả lời: "${r.traLoi}"` }
           : { dang: false, ok: false, text: r.error },
       }));
     } catch (e) {
@@ -219,7 +229,7 @@ export default function CaiDatAIPage() {
           <Muc so={2} ten="Danh sách model" icon={Plug}>
             <p className="text-sm text-slate-600">
               Chuẩn Anthropic: địa chỉ cổng không có /v1. Chuẩn OpenAI: địa chỉ có /v1. ID model copy từ trang Models của nhà cung cấp.
-              Giá là USD cho 1 triệu token vào / ra.
+              Giá là USD cho 1 triệu token vào / ra. Nút “Thử 4 câu Toán” dùng cùng một bộ câu hỏi mẫu cho mỗi model và phát sinh một lượt API. Điểm chỉ phản ánh bài thử này.
             </p>
 
             <div className="space-y-3">
@@ -249,6 +259,19 @@ export default function CaiDatAIPage() {
                         <Trash2 className="w-4 h-4" /> Xóa
                       </button>
                     </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                      <button type="button" className={nutPhu} disabled={t?.dang} onClick={() => kiemTraModel(m, true)}>Thử 4 câu Toán</button>
+                      <label>Ngừng từ ngày <input type="date" className={o} value={m.ngungTu ?? ''} onChange={e => suaModel(m.id, { ngungTu: e.target.value || undefined })} /></label>
+                      <label><input type="checkbox" checked={!!m.docAnh} onChange={e => suaModel(m.id, { docAnh: e.target.checked })} /> Hỗ trợ ảnh khi dự phòng</label>
+                    </div>
+                    <label className="flex flex-wrap items-center gap-2 text-sm">Dự phòng khi soạn và phản biện câu
+                      <select className={o} value={m.duPhong ?? ''} onChange={e => suaModel(m.id, { duPhong: e.target.value || undefined })}>
+                        <option value="">Tắt chuyển tự động</option>
+                        {models.filter(n => choPhepDuPhong(m, n) && ngayConLai(n) > 0).map(n => <option key={n.id} value={n.id}>{tenCoGia(n)}</option>)}
+                      </select>
+                    </label>
+                    <p className="text-xs text-slate-500">Chỉ chuyển một lần sang model đã chọn, cùng cổng và chuẩn, đủ giá và không đắt hơn theo đơn giá token. Ngày ngừng do quản trị viên nhập theo thông báo nhà cung cấp.</p>
+                    {ngayConLai(m) <= 30 && <p role="status" className="text-sm text-amber-800">{m.ten} {ngayConLai(m) <= 0 ? 'đã đến ngày ngừng' : 'sắp ngừng'} ({m.ngungTu}). Hãy kiểm tra phân công và dự phòng.</p>}
                     {t && !t.dang && (
                       <p className={`flex items-start gap-1.5 text-xs ${t.ok ? 'text-emerald-700' : 'text-red-700'}`}>
                         {t.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />} {t.text}
@@ -286,7 +309,7 @@ export default function CaiDatAIPage() {
                     value={phanViec[v.ma] ?? ''}
                     onChange={(e) => setPhanViec((pv) => ({ ...pv, [v.ma]: e.target.value || undefined }))}
                   >
-                    <option value="">{v.ma === 'MAC_DINH' ? '— Chọn model —' : 'Dùng model mặc định'}</option>
+                    <option value="">{v.ma === 'MAC_DINH' ? '— Chọn model —' : v.ma === 'PHAN_BIEN' ? 'Theo model soạn đề' : 'Dùng model mặc định'}</option>
                     {models.filter((m) => m.ten && m.modelId).map((m) => <option key={m.id} value={m.id}>{tenCoGia(m)}</option>)}
                   </select>
                 </div>

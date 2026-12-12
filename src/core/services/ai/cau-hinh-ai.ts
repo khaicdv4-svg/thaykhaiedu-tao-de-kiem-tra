@@ -22,9 +22,12 @@ export interface ModelAI {
   /** Giá USD cho 1 triệu token vào / ra (để tổ trưởng cân nhắc). */
   giaVao?: number;
   giaRa?: number;
+  duPhong?: string;
+  ngungTu?: string;
+  docAnh?: boolean;
 }
 
-export type ViecAI = 'MAC_DINH' | 'VIEC_NHE' | 'TIM_BAI_DOC' | 'TIM_NGUON' | 'DOC_TEP' | 'SOAN_DE';
+export type ViecAI = 'MAC_DINH' | 'VIEC_NHE' | 'TIM_BAI_DOC' | 'TIM_NGUON' | 'DOC_TEP' | 'SOAN_DE' | 'PHAN_BIEN';
 
 export interface ThongTinViec {
   ma: ViecAI;
@@ -64,6 +67,7 @@ export const DANH_SACH_VIEC: ThongTinViec[] = [
     moTa: 'Phân tích tệp Word/PDF: bài đọc, đề cũ, tài liệu nguồn.',
     goiY: 'Nên chọn model khá.',
   },
+  { ma: 'PHAN_BIEN', ten: 'Phản biện đề', moTa: 'Giải và đối chiếu từng câu.', goiY: 'Để trống để dùng model soạn đề.' },
   {
     ma: 'SOAN_DE',
     ten: 'Soạn đề',
@@ -156,6 +160,9 @@ export function kiemTraCauHinh(c: CauHinhAI): string[] {
     if (!m.id?.trim()) loi.push(`${dong}: thiếu mã nội bộ.`);
     else if (ids.has(m.id)) loi.push(`${dong}: mã "${m.id}" bị trùng.`);
     ids.add(m.id);
+    if (m.ngungTu && (!/^\d{4}-\d{2}-\d{2}$/.test(m.ngungTu) || !Number.isFinite(Date.parse(m.ngungTu)) || new Date(m.ngungTu).toISOString().slice(0, 10) !== m.ngungTu)) loi.push(`${dong}: ngày ngừng không hợp lệ.`);
+    if (m.duPhong && !c.models.some(n => n.id === m.duPhong && choPhepDuPhong(m, n)))
+      loi.push(`${dong}: chọn lại dự phòng cùng cổng, cùng chuẩn và không đắt hơn cả chiều vào và ra.`);
     if (!m.ten?.trim()) loi.push(`${dong}: thiếu tên gọi.`);
     if (!m.modelId?.trim()) loi.push(`${dong}: thiếu ID model.`);
     if (m.chuan !== 'anthropic' && m.chuan !== 'openai') loi.push(`${dong}: chuẩn gọi không hợp lệ.`);
@@ -181,7 +188,7 @@ export function kiemTraCauHinh(c: CauHinhAI): string[] {
 }
 
 /** Việc chưa chọn model riêng thì thử việc gần nhất trước khi về model mặc định. */
-const VIEC_THAY_THE: Partial<Record<ViecAI, ViecAI>> = { TIM_NGUON: 'TIM_BAI_DOC' };
+const VIEC_THAY_THE: Partial<Record<ViecAI, ViecAI>> = { TIM_NGUON: 'TIM_BAI_DOC', PHAN_BIEN: 'SOAN_DE' };
 
 /** Model dùng cho một việc: model riêng của việc đó, không có thì việc gần nhất, rồi model mặc định. */
 export function chonModelChoViec(c: CauHinhAI, viec: ViecAI): ModelAI | null {
@@ -230,6 +237,9 @@ export function lamSachModels(dau: unknown): ModelAI[] {
       diaChiCong: chuanHoaDiaChi(String(m.diaChiCong ?? ''), chuan).slice(0, 300),
       giaVao: so(m.giaVao),
       giaRa: so(m.giaRa),
+      duPhong: typeof m.duPhong === 'string' ? m.duPhong.trim().slice(0, 20) || undefined : undefined,
+      ngungTu: typeof m.ngungTu === 'string' ? m.ngungTu.trim() || undefined : undefined,
+      docAnh: m.docAnh === true,
     };
   });
 }
@@ -242,4 +252,36 @@ export function lamSachPhanViec(dau: unknown): PhanViec {
     if (typeof id === 'string' && id.trim()) pv[v.ma] = id.trim();
   }
   return pv;
+}
+
+
+export function choPhepDuPhong(m: ModelAI, n: ModelAI): boolean {
+  return m.id !== n.id && m.modelId !== n.modelId && m.chuan === n.chuan &&
+    chuanHoaDiaChi(m.diaChiCong, m.chuan) === chuanHoaDiaChi(n.diaChiCong, n.chuan) &&
+    [m.giaVao, m.giaRa, n.giaVao, n.giaRa].every(g => g != null && Number.isFinite(g) && g >= 0) &&
+    n.giaVao! <= m.giaVao! && n.giaRa! <= m.giaRa!;
+}
+
+export function ngayConLai(m: ModelAI, luc = Date.now()): number {
+  return m.ngungTu ? Math.ceil((Date.parse(m.ngungTu + 'T00:00:00+07:00') - luc) / 86400000) : Infinity;
+}
+
+export function phiToken(m: ModelAI, k: { tokenVao?: number; tokenRa?: number }): number | null {
+  if (![m.giaVao, m.giaRa, k.tokenVao, k.tokenRa].every(n => n != null && Number.isFinite(n) && n >= 0)) return null;
+  return (m.giaVao! * k.tokenVao! + m.giaRa! * k.tokenRa!) / 1e6;
+}
+
+export interface LuotAI { ten: string; usd: number | null; bao?: string; ms: number }
+
+export function tongHopPhi(ds: LuotAI[]) {
+  return { so: ds.length, usd: ds.reduce((s, v) => s + (v.usd ?? 0), 0), thieu: ds.filter(v => v.usd === null).length,
+    bao: [...new Set(ds.map(v => v.bao).filter(Boolean))] };
+}
+
+export const DE_THU = 'Trả đúng một mảng JSON gồm 4 số, không giải thích. 1) Tổng 86, hiệu 14, số bé là bao nhiêu? 2) Diện tích hình chữ nhật 9 cm và 7 cm bằng bao nhiêu cm²? 3) Từ 7 giờ 45 đến 9 giờ 10 là bao nhiêu phút? 4) Số nào trong 32, 42, 45 chia hết cho cả 3 và 5?';
+export function chamThu(traLoi: string): number {
+  try {
+    const a = JSON.parse(traLoi.trim().replace(/^```(?:json)?/i, '').replace(/```$/, ''));
+    return Array.isArray(a) && a.length === 4 ? [36, 63, 85, 45].filter((n, i) => a[i] === n).length : 0;
+  } catch { return 0; }
 }

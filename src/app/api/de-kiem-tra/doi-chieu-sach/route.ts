@@ -1,3 +1,4 @@
+import { phiToken, type LuotAI } from '@/core/services/ai/cau-hinh-ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.repository';
 import { nguCanhChoCau } from '@/lib/repositories/sach.repository';
@@ -21,13 +22,15 @@ interface BaiDoc { tieuDe?: string; tacGia?: string; noiDung?: string }
  * POST { mon, ky, dong, cau, baiDoc? }. Không lưu, không sửa đề; chỉ nhận xét để thầy quyết định.
  */
 export async function POST(req: NextRequest) {
+  const luotAI: LuotAI[] = [];
+  const han = Date.now() + 110000;
   try {
     const b = (await req.json()) as { mon?: string; ky?: string; dong?: Dong; cau?: Cau; baiDoc?: BaiDoc };
     const d = b.dong;
     const c = b.cau;
     if (!b.mon || !TEN_MON[b.mon] || !d || !c) return NextResponse.json({ error: 'Thiếu môn, dòng đặc tả hoặc câu.' }, { status: 400 });
     if (!c.deBai?.trim()) return NextResponse.json({ error: 'Câu chưa có đề bài để đối chiếu.' }, { status: 400 });
-    const tt = await trangThaiViecAI('SOAN_DE');
+    const tt = await trangThaiViecAI('PHAN_BIEN');
     if (!tt.daCauHinh) return NextResponse.json({ error: `Chưa dùng được AI: ${tt.lyDo ?? 'chưa cấu hình'}` }, { status: 503 });
     const khoi = await layKhoiLamViec();
 
@@ -68,10 +71,13 @@ export async function POST(req: NextRequest) {
     const heThong = chiDanPhanBien(baiDoc ? HE_THONG_DOI_CHIEU_DOC_HIEU : HE_THONG_DOI_CHIEU_SACH, nlc, coHinh, anh.length > 0);
     let kq = null;
     for (let lan = 0; lan < 2 && !kq; lan++) {
-      const r = await goiAITheoViec('SOAN_DE', { heThong, anh, giuNguyenNoiDung: true, noiDung: lan ? `${noiDung}\n\nLần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.` : noiDung, toiDaToken: 1800, timWeb: false });
+      const con = han - Date.now();
+      if (con < 5000) break;
+      const r = await goiAITheoViec('PHAN_BIEN', { heThong, anh, giuNguyenNoiDung: true, noiDung: lan ? `${noiDung}\n\nLần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.` : noiDung, toiDaToken: 1800, timWeb: false, choDuPhong: true, choToiDa: con });
+      if (r.model) luotAI.push({ ten: r.model.ten, usd: phiToken(r.model, r), ms: r.thoiGianMs, bao: r.bao });
       kq = docKetQuaDoiChieu(r.traLoi);
     }
-    if (!kq) return NextResponse.json({ error: 'AI chưa trả về kết quả hợp lệ. Thầy bấm đối chiếu lại.' }, { status: 422 });
+    if (!kq) return NextResponse.json({ luotAI, error: 'AI chưa trả về kết quả hợp lệ. Thầy bấm đối chiếu lại.' }, { status: 422 });
     kq = gioiHanTheoNguon(kq, ngu, !!baiDoc);
     const ketQua = phanBien(kq, {
       yccd: d.yccd, muc: d.muc, tuan: d.tuan, den: ct?.tuanDen ?? d.tuanKiemTra ?? 35,
@@ -94,8 +100,8 @@ export async function POST(req: NextRequest) {
       ngu.sgk.trim() ? 'SGK' : '', ngu.sgv.trim() ? 'SGV' : '',
       anh.length ? `${anh.length} hình` : '',
     ].filter(Boolean);
-    return NextResponse.json({ success: true, ketQua, nguon, khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: ngu.thieu, coSgv: !!ngu.sgv, theoBaiDoc: !!baiDoc, model: tt.model });
+    return NextResponse.json({ success: true, ketQua, nguon, khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: ngu.thieu, coSgv: !!ngu.sgv, theoBaiDoc: !!baiDoc, luotAI, model: luotAI.at(-1)?.ten ?? tt.model });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    return NextResponse.json({ luotAI, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
 }

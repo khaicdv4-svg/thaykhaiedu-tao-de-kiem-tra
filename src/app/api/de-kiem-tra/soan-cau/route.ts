@@ -1,3 +1,4 @@
+import { phiToken, type LuotAI } from '@/core/services/ai/cau-hinh-ai';
 import { heThongTheoLop, loiNlcAI } from '@/core/de/kiem-tra-nlc-ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.repository';
@@ -19,6 +20,8 @@ interface Dong { cau?: string | null; phanTV?: 'docHieu' | 'viet' | 'thanhTieng'
  * POST { mon, dong, ghiChu?, baiDoc? }. baiDoc: bài đọc hiểu của đề Tiếng Việt (câu đọc hiểu soạn theo bài này). Không lưu gì; thầy xem rồi mới dùng. Thiếu căn cứ thì trả về lý do, không soạn bừa.
  */
 export async function POST(req: NextRequest) {
+  const luotAI: LuotAI[] = [];
+  const han = Date.now() + 110000;
   try {
     const b = (await req.json()) as { mon?: string; ky?: string; dong?: Dong; ghiChu?: string; baiDoc?: { tieuDe?: string; noiDung?: string; tacGia?: string } };
     const d = b.dong;
@@ -53,7 +56,10 @@ export async function POST(req: NextRequest) {
     let nhac = '';
     let lechDang: string[] = [];
     for (let lan = 0; lan < 3; lan++) {
-      const kq = await goiAITheoViec('SOAN_DE', { heThong: heThongTheoLop(HE_THONG_SOAN_CAU_TU_SACH, khoi), noiDung: nhac ? `${noiDung}\n\n${nhac}` : noiDung, toiDaToken: 2500 + 400 * soY, timWeb: false });
+      const con = han - Date.now();
+      if (con < 5000) break;
+      const kq = await goiAITheoViec('SOAN_DE', { heThong: heThongTheoLop(HE_THONG_SOAN_CAU_TU_SACH, khoi), noiDung: nhac ? `${noiDung}\n\n${nhac}` : noiDung, toiDaToken: 2500 + 400 * soY, timWeb: false, choDuPhong: true, choToiDa: con });
+      if (kq.model) luotAI.push({ ten: kq.model.ten, usd: phiToken(kq.model, kq), ms: kq.thoiGianMs, bao: kq.bao });
       const x = docCauAISoan(kq.traLoi);
       if (!x) { nhac = 'Lần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.'; continue; }
       if (d.dang === 'NLC' && !x.khongDuCanCu) {
@@ -88,10 +94,10 @@ export async function POST(req: NextRequest) {
         thieuY ? `Lần trước chỉ có ${co} ý, thiếu ý. Câu này phải có đủ ${soY} ý: ${d.yNho!.map((y) => `${y})`).join(', ')}. Soạn lại đủ ${soY} ý.` : '',
       ].filter(Boolean).join('\n');
     }
-    if (!cau) return NextResponse.json({ error: 'AI chưa trả về câu hợp lệ. Thầy bấm soạn lại.' }, { status: 422 });
+    if (!cau) return NextResponse.json({ luotAI, error: 'AI chưa trả về câu hợp lệ. Thầy bấm soạn lại.' }, { status: 422 });
     const trungCuoi = viet ? (cau.cacDe ?? [cau]).map((e) => deSgkBiTrung(e.deBai ?? '', viet!.deSgk)).find(Boolean) ?? null : null;
-    return NextResponse.json({ success: true, cau, lechDang, ...(viet ? { deSgk: viet.deSgk, nguonViet: viet.nguon, trungSgk: trungCuoi } : {}), khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: viet ? (viet.nguon.length ? [] : ['Kho SGK chưa có tiết Viết cùng kiểu bài này; AI soạn theo yêu cầu cần đạt.']) : ngu.thieu, coSgv: !!ngu.sgv, model: tt.model });
+    return NextResponse.json({ success: true, cau, lechDang, ...(viet ? { deSgk: viet.deSgk, nguonViet: viet.nguon, trungSgk: trungCuoi } : {}), khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: viet ? (viet.nguon.length ? [] : ['Kho SGK chưa có tiết Viết cùng kiểu bài này; AI soạn theo yêu cầu cần đạt.']) : ngu.thieu, coSgv: !!ngu.sgv, luotAI, model: luotAI.at(-1)?.ten ?? tt.model });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    return NextResponse.json({ luotAI, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
 }

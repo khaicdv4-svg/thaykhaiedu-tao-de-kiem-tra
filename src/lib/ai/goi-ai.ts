@@ -3,11 +3,12 @@
  * CHỈ dùng ở máy chủ. Khóa không bao giờ gửi về trình duyệt.
  */
 
-import type { ModelAI } from '@/core/services/ai/cau-hinh-ai';
+import { choPhepDuPhong, ngayConLai, type ModelAI } from '@/core/services/ai/cau-hinh-ai';
 
 export interface YeuCauAI {
   /** Giữ nguyên văn bản của đề và nguồn khi đối chiếu. */
   giuNguyenNoiDung?: boolean;
+  choDuPhong?: boolean;
   heThong?: string;
   noiDung: string;
   toiDaToken?: number;
@@ -120,7 +121,7 @@ export async function goiModel(m: ModelAI, khoa: string, y: YeuCauAI, f: HamFetc
   const batDau = Date.now();
   if (m.chuan === 'openai') {
     const r = await goiOpenAI(f, m, khoa, y);
-    if (!r.ok) throw new Error(moTaLoi(r.status, r.json, r.chu));
+    if (!r.ok) throw loiCong(r);
     const traLoi = r.json?.choices?.[0]?.message?.content;
     if (typeof traLoi !== 'string') throw new Error('Cổng AI trả về dữ liệu lạ (không có choices[0].message.content).');
     return { traLoi, daTimWeb: false, tokenVao: r.json?.usage?.prompt_tokens, tokenRa: r.json?.usage?.completion_tokens, thoiGianMs: Date.now() - batDau };
@@ -132,7 +133,7 @@ export async function goiModel(m: ModelAI, khoa: string, y: YeuCauAI, f: HamFetc
     daTimWeb = false;
     r = await goiAnthropic(f, m, khoa, y, false);
   }
-  if (!r.ok) throw new Error(moTaLoi(r.status, r.json, r.chu));
+  if (!r.ok) throw loiCong(r);
 
   // Tìm web lâu thì cổng dừng giữa chừng (pause_turn): gửi lại phần đã có để model làm tiếp, tối đa 4 lần
   const khoiTruoc: any[] = [];
@@ -143,7 +144,7 @@ export async function goiModel(m: ModelAI, khoa: string, y: YeuCauAI, f: HamFetc
     khoiTruoc.push(...(Array.isArray(r.json?.content) ? r.json.content : []));
     vong++;
     r = await goiAnthropic(f, m, khoa, y, true, [{ role: 'assistant', content: khoiTruoc }], conLai);
-    if (!r.ok) throw new Error(moTaLoi(r.status, r.json, r.chu));
+    if (!r.ok) throw loiCong(r);
   }
 
   const khoi = [...khoiTruoc, ...(Array.isArray(r.json?.content) ? r.json.content : [])];
@@ -164,4 +165,47 @@ export async function goiModel(m: ModelAI, khoa: string, y: YeuCauAI, f: HamFetc
 /** Gửi một câu ngắn để thử khóa + model. */
 export async function thuModel(m: ModelAI, khoa: string, f: HamFetch = fetch): Promise<KetQuaAI> {
   return goiModel(m, khoa, { noiDung: 'Trả lời đúng một chữ: OK', toiDaToken: 20, choToiDa: 30_000 }, f);
+}
+
+
+class LoiCong extends Error {
+  constructor(message: string, readonly lyDo: string | null) { super(message); }
+}
+
+function loiCong(r: Awaited<ReturnType<typeof guiJson>>) {
+  const ma = r.json?.error?.code ?? r.json?.error?.type;
+  const ngung = ['model_deprecated', 'model_retired', 'model_decommissioned'].includes(ma);
+  const mat = ma === 'model_not_found' || (r.status === 404 && /model.*not found/i.test(r.json?.error?.message ?? ''));
+  const lyDo = [401, 403, 402].includes(r.status) || ma === 'insufficient_quota' ? null :
+    ngung ? 'nhà cung cấp báo model đã ngừng' : mat ? 'không tìm thấy model hoặc thiếu quyền truy cập' :
+    r.status === 410 ? 'tài nguyên không còn khả dụng' :
+    [429, 500, 502, 503, 504, 529].includes(r.status) ? `cổng tạm lỗi (${r.status})` : null;
+  return new LoiCong(ngung ? 'Nhà cung cấp báo model đã ngừng. Kiểm tra Cài đặt AI.' : moTaLoi(r.status, r.json, r.chu), lyDo);
+}
+
+/** Một lần chuyển tối đa, dùng chung hạn chờ. Không thử lại khi chưa rõ yêu cầu đã bị tính phí hay chưa. */
+export async function goiCoDuPhong(m: ModelAI, ds: ModelAI[], khoa: string, y: YeuCauAI, f: HamFetch = fetch) {
+  const start = Date.now();
+  const han = Math.min(105000, y.choToiDa ?? 105000);
+  const ngay = ngayConLai(m, start);
+  let lyDo = 'đã đến ngày ngừng do quản trị viên khai báo';
+  if (ngay > 0) {
+    try {
+      const k = await goiModel(m, khoa, { ...y, choToiDa: han }, f);
+      return { ...k, model: m, bao: ngay <= 30 ? `${m.ten} dự kiến ngừng từ ${m.ngungTu}.` : undefined };
+    } catch (e) {
+      if (!(e instanceof LoiCong) || !e.lyDo) throw e;
+      lyDo = e.lyDo;
+    }
+  }
+  const n = ds.find(v => v.id === m.duPhong);
+  const con = han - (Date.now() - start);
+  if (!n || !choPhepDuPhong(m, n) || ngayConLai(n) <= 0 || (y.anh?.length && !n.docAnh) || con < 5000)
+    throw new Error(`${m.ten}: ${lyDo}. Không có dự phòng phù hợp hoặc không đủ thời gian. Kiểm tra Cài đặt AI.`);
+  try {
+    const k = await goiModel(n, khoa, { ...y, choToiDa: con }, f);
+    return { ...k, model: n, bao: `${m.ten}: ${lyDo}. Đã dùng ${n.ten}.` };
+  } catch {
+    throw new Error(`${m.ten}: ${lyDo}. Dự phòng ${n.ten} cũng không trả kết quả. Kiểm tra Cài đặt AI.`);
+  }
 }
