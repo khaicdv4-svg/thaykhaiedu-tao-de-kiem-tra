@@ -19,6 +19,7 @@ import { VietLaiCauAI } from '@/components/de/VietLaiCauAI';
 import { LayHinhTuSgk } from '@/components/de/LayHinhTuSgk';
 import { LY_DO_KHONG_VE_BAN_DO, laHinhAIVe, laHinhBanDo } from '@/core/de/hinh-sgk';
 import { hinhTuKetQuaTim } from '@/core/utils/cat-hinh-sgk';
+import { coNoiDung, dauCauHoi } from '@/core/de/kho-cau';
 import { goiYTuNganHang, type GoiYMotCau } from '@/core/de/goi-y-ngan-hang';
 import { demSoCauDacTa, TEN_KIEU_HINH } from '@/core/dac-ta/dac-ta';
 import { svgSangHinh } from '@/core/utils/anh-de';
@@ -234,6 +235,8 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setDacTaBan(null);
     setSach({});
     setTaoDeAI(null);
+    setGoiYNH(null);
+    setDangGoiY(false);
     setDacTaDangSua(null);
     setDaSua(false);
     setBaiDocChon(null);
@@ -386,41 +389,93 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setDe(taoDeTuDacTa(dacTaBan.duLieu, dacTaBan.phienBan ?? 1, {}, undefined, khoiLamViec));
     setTrangThai('BAN_NHAP');
     setDaSua(true);
-    setThongBao(`Đã dựng khung ${demSoCauDacTa(dacTaBan.duLieu.dong)} câu theo đặc tả phiên bản ${dacTaBan.phienBan}. Bấm "AI hỗ trợ tạo đề" để AI điền các câu còn trống hoặc tự soạn từng câu.`);
+    setThongBao(`Đã dựng khung ${demSoCauDacTa(dacTaBan.duLieu.dong)} câu theo đặc tả phiên bản ${dacTaBan.phienBan}. Bấm "AI hỗ trợ tạo đề" để xem câu đã kiểm định trước khi AI soạn phần còn thiếu.`);
   }, [dacTaBan, de, dangTai, loiTai, maMon, ky, dacTaDangSua]);
 
-  const [goiYNH, setGoiYNH] = useState<{ ds: GoiYMotCau[]; chon: Record<string, boolean>; tin?: string } | null>(null);
+  const [goiYNH, setGoiYNH] = useState<{ ds: GoiYMotCau[]; chon: Record<string, boolean>; tin?: string; nhanh?: boolean } | null>(null);
   const [dangGoiYNH, setDangGoiY] = useState(false);
-  const layGoiYNH = async () => {
-    if (!de) return;
-    setDangGoiY(true);
-    const r = await goiJson<{ cau?: Parameters<typeof goiYTuNganHang>[1] extends (infer T)[] ? (T & { noiDung: NoiDungCau })[] : never }>(`/api/ngan-hang?mon=${maMon}`);
-    setDangGoiY(false);
-    if (!r.ok) { setGoiYNH({ ds: [], chon: {}, tin: r.j.error ?? 'Không đọc được ngân hàng câu hỏi.' }); return; }
-    const ds = goiYTuNganHang(de.cau, r.j.cau ?? []);
-    const conTrong = de.cau.filter((c) => !c.deBai.trim()).length;
-    setGoiYNH({
-      ds, chon: Object.fromEntries(ds.map((g) => [g.khoa, true])),
-      tin: ds.length === 0 ? (conTrong === 0 ? 'Các câu đều đã có nội dung.' : 'Ngân hàng chưa có câu nào hợp với các câu còn trống (cùng mức, hình thức, dạng câu).') : undefined,
-    });
+  const locNH = {
+    lop: khoiLamViec, mon: maMon, ky,
+    trongPhan: (k: string) => trongPhan(k) && !(maMon === 'TIENG_VIET' && khoaThuocPhanTV(k, 'docHieu')),
+    dangBai: (k: string) => dacTaBan?.duLieu.dong.find(r => r.khoa === k)?.dangBai ?? undefined,
   };
-  const apDungGoiYNH = () => {
-    if (!goiYNH) return;
-    for (const g of goiYNH.ds) {
-      if (!goiYNH.chon[g.khoa]) continue;
-      const n = g.cauNganHang.noiDung;
-      suaCau(g.khoa, { deBai: n.deBai, luaChon: n.luaChon, dapAn: n.dapAn, huongDanCham: n.huongDanCham, ghiChuHinh: n.ghiChuHinh, hinh: n.hinh ?? [] });
+  const docNH = () => goiJson<{ cau?: Parameters<typeof goiYTuNganHang>[1] }>(`/api/ngan-hang?mon=${maMon}&daKiemDinh=1`);
+  const layGoiYNH = async (tuDong = false, nhanh = false) => {
+    if (!de || dangGoiYNH || taoDeAI?.dang) return true;
+    if (!de.cau.some(c => locNH.trongPhan(c.khoa) && !coNoiDung(c))) {
+      if (!tuDong) setThongBao('Không có ô trống phù hợp. Câu đọc hiểu cần chọn thủ công theo đúng bài đọc.');
+      return false;
+    }
+    const luot = lanNap.current;
+    setDangGoiY(true);
+    setGoiYNH(null);
+    const r = await docNH();
+    if (luot !== lanNap.current) return true;
+    setDangGoiY(false);
+    if (deRef.current !== de) { setThongBao('Đề đã thay đổi. Hãy tìm lại câu phù hợp.'); return true; }
+    if (!r.ok) {
+      if (!tuDong) setThongBao(r.j.error ?? 'Không đọc được ngân hàng câu hỏi.');
+      return false;
+    }
+    const ds = goiYTuNganHang(de.cau, r.j.cau ?? [], locNH);
+    if (!ds.length) {
+      if (!tuDong) setGoiYNH({ ds, chon: {}, tin: 'Chưa tìm thấy câu đã kiểm định khớp YCCĐ, mức, dạng và điểm.' });
+      return false;
+    }
+    setCheDo('soan');
+    setThongBao(null);
+    setGoiYNH({ ds, nhanh, chon: Object.fromEntries(ds.map(g => [g.khoa, g.cauNganHang.ky === ky])) });
+    return true;
+  };
+  const apDungGoiYNH = async (tiep = false, boQua = false) => {
+    if (!goiYNH || !de || dangGoiYNH || taoDeAI?.dang) return;
+    let ban = de;
+    const chon = goiYNH.ds.filter(g => !boQua && goiYNH.chon[g.khoa]);
+    if (chon.length) {
+      setDangGoiY(true);
+      const r = await docNH();
+      setDangGoiY(false);
+      if (!r.ok || deRef.current !== de) { setThongBao('Chưa xác nhận được dữ liệu mới nhất. Hãy tìm lại câu.'); return; }
+      const daCo = new Set(de.cau.filter(c => c.deBai.trim()).map(dauCauHoi));
+      for (const g of chon) {
+        const c = de.cau.find(x => x.khoa === g.khoa);
+        const b = r.j.cau?.find(x => x.id === g.cauNganHang.id);
+        if (!c || !b || JSON.stringify(b.noiDung) !== JSON.stringify(g.cauNganHang.noiDung) ||
+          !goiYTuNganHang([c], [b], locNH).length || daCo.has(dauCauHoi(b.noiDung))) {
+          setThongBao('Câu đã đổi, trùng hoặc không còn đủ điều kiện. Chưa áp dụng câu nào. Hãy tìm lại.');
+          setGoiYNH(null);
+          return;
+        }
+        daCo.add(dauCauHoi(b.noiDung));
+        const { deBai, luaChon, dapAn, huongDanCham, ghiChuHinh, hinh } = b.noiDung;
+        ban = { ...ban, cau: ban.cau.map(x => x.khoa === c.khoa ? { ...x, deBai, luaChon, dapAn, huongDanCham, ghiChuHinh, hinh: hinh ?? [] } : x) };
+      }
+      lanSuaTay.current++;
+      setDe(ban);
+      setDaSua(true);
+      setTrangThai(t => trangThaiDeSauKhiSua(t));
+      setKetQua(null);
     }
     setGoiYNH(null);
+    if (!tiep) { setThongBao(`Đã dùng ${chon.length} câu đã kiểm định. Hãy xem lại trước khi gửi duyệt.`); return; }
+    const sua = lanSuaTay.current;
+    if (chon.length && !(await gui('BAN_NHAP', ban))) return;
+    if (sua !== lanSuaTay.current || deRef.current !== ban) return;
+    const con = ban.cau.some(c => trongPhan(c.khoa) && !coNoiDung(c));
+    const kq = con ? await taoDeBangAI(false, { ban, giuCheDo: goiYNH.nhanh }) : ban;
+    if (kq && goiYNH.nhanh) {
+      setCheDo('xem');
+      await raSoatCaDe(kq);
+    } else if (!con) setCheDo('xem');
   };
   const [moNganHang, setMoNganHang] = useState<string | null>(null);
   const [tinNganHang, setTinNganHang] = useState<Record<string, string>>({});
   const luuNganHang = async (c: CauDe) => {
-    const r = await goiJson<{ daCo?: boolean }>('/api/ngan-hang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hanhDong: 'LUU', mon: maMon, cau: c, chuDe: c.yccd }) });
+    const r = await goiJson<{ daCo?: boolean }>('/api/ngan-hang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hanhDong: 'LUU', ky, mon: maMon, cau: c, chuDe: c.yccd }) });
     setTinNganHang((t) => ({ ...t, [c.khoa]: r.ok ? (r.j.daCo ? 'Câu này đã có trong ngân hàng.' : 'Đã lưu vào ngân hàng.') : (r.j.error ?? 'Chưa lưu được.') }));
   };
   const dungTuNganHang = (c: CauDe, n: NoiDungCau) => {
-    if (c.deBai.trim() && !window.confirm('Câu này đã có nội dung. Thay bằng câu từ ngân hàng?')) return;
+    if (coNoiDung(c) && !window.confirm('Câu này đã có nội dung. Thay bằng câu từ ngân hàng?')) return;
     suaCau(c.khoa, { deBai: n.deBai, luaChon: n.luaChon, dapAn: n.dapAn, huongDanCham: n.huongDanCham, ghiChuHinh: n.ghiChuHinh, hinh: n.hinh ?? [] });
     setSach((g) => ({ ...g, [c.khoa]: {} }));
     setMoNganHang(null);
@@ -590,9 +645,12 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const d = dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa);
     return maMon === 'TIENG_VIET' && /đọc hiểu/i.test(`${d?.baiKiemTra ?? ''} ${d?.phan ?? ''}`);
   };
-  const taoDeBangAI = async (vietLaiTatCa = false, tuyChon: { giuCheDo?: boolean } = {}): Promise<DeKiemTra | null> => {
-    if (!de || !dacTaBan) return null;
-    const ds = layCauTrongDeAI(de.cau, trongPhan, vietLaiTatCa);
+  const taoDeBangAI = async (vietLaiTatCa = false, tuyChon: { giuCheDo?: boolean; ban?: DeKiemTra } = {}): Promise<DeKiemTra | null> => {
+    const de = tuyChon.ban ?? deRef.current;
+    if (!de || !dacTaBan || taoDeAI?.dang) return null;
+    const ds = layCauTrongDeAI(de.cau, trongPhan, vietLaiTatCa).filter(c => vietLaiTatCa || !coNoiDung(c));
+    if (!vietLaiTatCa && !tuyChon.ban && await layGoiYNH(true, !!tuyChon.giuCheDo)) return null;
+    if (!ds.length) setThongBao('Các ô còn lại đang nhập dở. Hãy hoàn thiện thủ công để giữ nội dung.');
     if (!ds.length) return null;
     if (vietLaiTatCa && !window.confirm(`AI viết lại cả ${ds.length} câu? Nội dung đang có sẽ được thay.`)) return null;
     const baiDoc = de.tiengViet?.baiDocHieu;
@@ -906,6 +964,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         if (conTrong) {
           setGiaiDoanNhanh('SOAN');
           deDoi = await taoDeBangAI(false, { giuCheDo: true });
+          if (!deDoi) return;
         }
         if (deDoi && deDoi.cau.some((c) => c.deBai.trim())) {
           setGiaiDoanNhanh('DOI_CHIEU');
@@ -936,7 +995,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       <button type="button" onClick={() => { setCheDo('soan'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`${nutCheDo(cheDo === 'soan')} whitespace-nowrap shrink-0`}>
         <PenLine className="w-4 h-4 shrink-0" /> Soạn đề thủ công
       </button>
-      <button type="button" disabled={!!taoDeAI?.dang || !conTrong} onClick={() => { setCheDo('soan'); void taoDeBangAI(); }} className={`${nutChinh} whitespace-nowrap shrink-0`}>
+      <button type="button" disabled={dangGoiYNH || !!taoDeAI?.dang || !conTrong} onClick={() => { setCheDo('soan'); void taoDeBangAI(); }} className={`${nutChinh} whitespace-nowrap shrink-0`}>
         {taoDeAI?.dang ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Wand2 className="w-4 h-4 shrink-0" />}
         {taoDeAI?.dang ? `AI đang soạn… ${taoDeAI.xong}/${taoDeAI.tong}` : 'AI hỗ trợ tạo đề'}
       </button>
@@ -945,7 +1004,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
           <RefreshCw className="w-4 h-4 shrink-0" /> Chia đều đáp án A–D
         </button>
       )}
-      <button type="button" disabled={dangGoiYNH || !conTrong} onClick={() => { setCheDo('soan'); void layGoiYNH(); }} className={`${nutPhu} whitespace-nowrap shrink-0`}>
+      <button type="button" disabled={dangGoiYNH || !!taoDeAI?.dang || !conTrong} onClick={() => { setCheDo('soan'); void layGoiYNH(); }} className={`${nutPhu} whitespace-nowrap shrink-0`}>
         {dangGoiYNH ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Sparkles className="w-4 h-4 shrink-0" />} Lấy từ ngân hàng
       </button>
       <button type="button" onClick={() => { setCheDo('xem'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`${nutCheDo(cheDo === 'xem')} whitespace-nowrap shrink-0`}>
@@ -1091,7 +1150,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 {nhung && nhung.phan !== 'hoanChinh' && (
                   <>
-                    <button type="button" className={nutChinh} disabled={!!taoDeAI?.dang || !conTrong} onClick={() => void taoDeBangAI()}>
+                    <button type="button" className={nutChinh} disabled={dangGoiYNH || !!taoDeAI?.dang || !conTrong} onClick={() => void taoDeBangAI()}>
                       {taoDeAI?.dang ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                       {taoDeAI?.dang ? `AI đang soạn… ${taoDeAI.xong}/${taoDeAI.tong} câu` : nhung.phan === 'docHieu' ? 'AI hỗ trợ tạo đề đọc hiểu' : 'AI hỗ trợ tạo đề bài viết'}
                     </button>
@@ -1119,23 +1178,31 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
               {goiYNH?.tin && <div className="text-sm text-slate-600">{goiYNH.tin}</div>}
               {goiYNH && goiYNH.ds.length > 0 && (
                 <div className="space-y-2">
+                  <p className="font-semibold text-emerald-800">Tìm thấy {goiYNH.ds.length} câu đã kiểm định. Chọn câu dùng lại trước khi AI soạn phần còn thiếu.</p>
                   <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                     {goiYNH.ds.map((g) => {
-                      const c = de.cau.find((x) => x.khoa === g.khoa)!;
+                      const c = de.cau.find((x) => x.khoa === g.khoa);
+                      if (!c) return null;
                       return (
                         <li key={g.khoa} className="p-3 flex gap-3 items-start">
                           <input type="checkbox" className="mt-1" aria-label={`Dùng gợi ý cho ${nhanCau(c)}`} checked={!!goiYNH.chon[g.khoa]} onChange={(e) => setGoiYNH((v) => (v ? { ...v, chon: { ...v.chon, [g.khoa]: e.target.checked } } : v))} />
                           <div className="text-sm space-y-0.5">
                             <div className="font-semibold text-slate-900">{nhanCau(c)} <span className="font-normal text-xs text-slate-500">· {TEN_MUC[c.muc]}{g.cauNganHang.daKiemDinh ? ' · câu đã kiểm định' : ''}{g.cauNganHang.yccd && g.cauNganHang.yccd === c.yccd ? ' · cùng YCCĐ' : ''}</span></div>
-                            <div className="text-slate-800 whitespace-pre-line">{g.cauNganHang.noiDung.deBai.split('\n').slice(0, 3).join('\n')}</div>
+                            <div className="text-slate-800 whitespace-pre-line">{g.cauNganHang.noiDung.deBai}</div>
+                            <div className="text-xs text-slate-600">{g.cauNganHang.ky ? 'Cùng kì' : 'Chưa ghi kì, cần xem lại'} · {c.diem} điểm · {c.yccd}</div>
+                            {g.cauNganHang.noiDung.luaChon.map((x,i) => x && <div key={i}>{'ABCD'[i] ?? i+1}. {x}</div>)}
+                            {g.cauNganHang.noiDung.hinh?.map((h,i) => h.anh && <img key={i} src={h.anh} alt={h.chuThich || 'Hình của câu'} className="max-h-44" />)}
                             <div className="text-xs text-slate-500">Đáp án: {g.cauNganHang.noiDung.dapAn || 'chưa có'}</div>
+                            {g.cauNganHang.noiDung.huongDanCham && <div className="text-xs text-slate-600 whitespace-pre-line">Hướng dẫn chấm: {g.cauNganHang.noiDung.huongDanCham}</div>}
                           </div>
                         </li>
                       );
                     })}
                   </ul>
-                  <div className="flex gap-2">
-                    <button type="button" className={nutChinh} onClick={apDungGoiYNH}>Dùng {Object.values(goiYNH.chon).filter(Boolean).length} câu đã chọn</button>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={nutChinh} disabled={dangGoiYNH} onClick={() => void apDungGoiYNH(true)}>Dùng câu đã chọn và tiếp tục</button>
+                    <button type="button" className={nutPhu} disabled={dangGoiYNH} onClick={() => void apDungGoiYNH(true, true)}>Bỏ qua, để AI soạn</button>
+                    <button type="button" className={nutPhu} disabled={dangGoiYNH || !Object.values(goiYNH.chon).some(Boolean)} onClick={() => void apDungGoiYNH()}>Chỉ dùng {Object.values(goiYNH.chon).filter(Boolean).length} câu đã chọn</button>
                     <button type="button" className={nutPhu} onClick={() => setGoiYNH(null)}>Đóng</button>
                   </div>
                 </div>
