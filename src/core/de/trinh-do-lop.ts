@@ -146,7 +146,8 @@ export function phamViDaHoc(tiet: TietPpctGon[], ky: Ky, tuanDen: number, toiDa 
   };
   const daHoc = gom(tiet.filter((t) => t.tuan !== null && t.tuan >= tu && t.tuan <= tuanDen));
   if (!daHoc.length) return '';
-  const chuaHoc = gom(tiet.filter((t) => t.tuan !== null && t.tuan > tuanDen)).slice(0, 6);
+  const daGap = new Set(gom(tiet.filter(t => t.tuan !== null && t.tuan <= tuanDen)).map(t => t.ten.toLowerCase()));
+  const chuaHoc = gom(tiet.filter((t) => t.tuan !== null && t.tuan > tuanDen)).filter(t => !daGap.has(t.ten.toLowerCase())).slice(0, 6);
   const ds = daHoc.length > toiDa ? daHoc.slice(-toiDa) : daHoc;
   return [
     `CÁC BÀI HỌC SINH ĐÃ HỌC TRONG KÌ (tuần ${tu}–${tuanDen}, theo phân phối chương trình của trường):`,

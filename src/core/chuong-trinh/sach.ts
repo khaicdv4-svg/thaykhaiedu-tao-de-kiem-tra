@@ -258,12 +258,22 @@ export function docCauAISoan(traLoi: string): CauAISoan | null {
 }
 
 export type KetLuan = 'co' | 'khong' | 'khong_du_can_cu';
-export interface KetQuaDoiChieu { trongPhamVi: KetLuan; khopSach: KetLuan; dapAnDung: KetLuan; chepNguyenSach: KetLuan; nhanXet: string[]; goiY: string }
+export interface PhanBienAI {
+  dapAnTuGiai: string; minhChung: string; mucThucTe: number; lyDoMuc: string;
+  ngonNguDat: KetLuan; hinhDat: KetLuan;
+}
+export interface KetQuaDoiChieu { phanBien?: PhanBienAI; trongPhamVi: KetLuan; khopSach: KetLuan; dapAnDung: KetLuan; chepNguyenSach: KetLuan; nhanXet: string[]; goiY: string }
 const kl = (x: unknown): KetLuan => (x === 'co' || x === 'khong' ? x : 'khong_du_can_cu');
 export function docKetQuaDoiChieu(traLoi: string): KetQuaDoiChieu | null {
   const j = layJson(traLoi);
   if (!j) return null;
   return {
+    phanBien: {
+      dapAnTuGiai: chu(j.dapAnTuGiai).toUpperCase().slice(0, 15),
+      minhChung: chu(j.minhChung).slice(0, 600),
+      mucThucTe: typeof j.mucThucTe === 'number' && [1, 2, 3].includes(j.mucThucTe) ? j.mucThucTe : 0,
+      lyDoMuc: chu(j.lyDoMuc).slice(0, 350), ngonNguDat: kl(j.ngonNguDat), hinhDat: kl(j.hinhDat),
+    },
     trongPhamVi: kl(j.trongPhamVi), khopSach: kl(j.khopSach), dapAnDung: kl(j.dapAnDung), chepNguyenSach: kl(j.chepNguyenSach),
     nhanXet: Array.isArray(j.nhanXet) ? j.nhanXet.map(chu).filter(Boolean).slice(0, 8) : [], goiY: chu(j.goiY),
   };

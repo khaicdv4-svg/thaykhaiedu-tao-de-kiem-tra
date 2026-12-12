@@ -11,6 +11,8 @@
 
 /** Bốn tiêu chí đối chiếu SGK: 'co' | 'khong' | 'khong_du_can_cu' (đúng như AI trả về). */
 export interface DoiChieuRaSoat {
+  canXem?: string[];
+  thieu?: string[];
   trongPhamVi: string;
   khopSach: string;
   dapAnDung: string;
@@ -64,7 +66,7 @@ export interface TongHopRaSoat {
  */
 export function danhGiaDoiChieu(d: DoiChieuRaSoat): { mucDo: MucRaSoat; lyDo: string[] } {
   const canSua: string[] = [];
-  const canXem: string[] = [];
+  const canXem: string[] = [...(d.canXem ?? [])];
   const chuaCanCu: string[] = [];
 
   if (d.khopSach === 'khong') canSua.push('Nội dung chưa khớp kiến thức trong sách');
@@ -78,9 +80,10 @@ export function danhGiaDoiChieu(d: DoiChieuRaSoat): { mucDo: MucRaSoat; lyDo: st
   if (d.chepNguyenSach !== 'co' && d.chepNguyenSach !== 'khong') chuaCanCu.push('chưa xác định được câu có chép nguyên sách hay không');
   const thieu = chuaCanCu.length ? [`AI ${chuaCanCu.join(', ')}`] : [];
 
+  thieu.push(...(d.thieu ?? []));
   if (canSua.length) return { mucDo: 'CAN_SUA', lyDo: [...canSua, ...canXem, ...thieu] };
   if (canXem.length) return { mucDo: 'CAN_XEM', lyDo: [...canXem, ...thieu] };
-  if (chuaCanCu.length) return { mucDo: 'CHUA_DU_CAN_CU', lyDo: thieu };
+  if (thieu.length) return { mucDo: 'CHUA_DU_CAN_CU', lyDo: thieu };
   return { mucDo: 'DAT', lyDo: [] };
 }
 
@@ -133,7 +136,7 @@ export function tomTatRaSoat(tong: TongHopRaSoat): string {
   const phan: string[] = [];
   if (tong.canSua) phan.push(`${tong.canSua} câu cần sửa`);
   if (tong.canXem) phan.push(`${tong.canXem} câu cần xem lại`);
-  if (tong.chuaDuCanCu) phan.push(`${tong.chuaDuCanCu} câu chưa đủ căn cứ trong sách`);
+  if (tong.chuaDuCanCu) phan.push(`${tong.chuaDuCanCu} câu chưa đủ căn cứ`);
   if (tong.chuaDoiChieu) phan.push(`${tong.chuaDoiChieu} câu chưa đối chiếu SGK`);
   return `${phan.join(', ')}. Thầy xem lại trước khi xuất hoặc gửi duyệt.`;
 }

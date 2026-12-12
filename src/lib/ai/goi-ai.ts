@@ -6,6 +6,8 @@
 import type { ModelAI } from '@/core/services/ai/cau-hinh-ai';
 
 export interface YeuCauAI {
+  /** Giữ nguyên văn bản của đề và nguồn khi đối chiếu. */
+  giuNguyenNoiDung?: boolean;
   heThong?: string;
   noiDung: string;
   toiDaToken?: number;

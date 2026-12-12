@@ -131,7 +131,7 @@ export async function goiAITheoViec(viec: ViecAI, yeuCau: YeuCauAI): Promise<Ket
   if (!m) throw new Error('Chưa chọn model cho việc này. Tổ trưởng vào Cài đặt AI để chọn.');
   // Lời nhắc viết sẵn cho khối 4: đổi "lớp 4", "khối 4" sang khối đang làm việc
   const khoi = await layKhoiLamViec();
-  const yc = khoi === 4 ? yeuCau : { ...yeuCau, heThong: yeuCau.heThong && doiLopTrongLoiNhac(yeuCau.heThong, khoi), noiDung: doiLopTrongLoiNhac(yeuCau.noiDung, khoi) };
+  const yc = khoi === 4 ? yeuCau : { ...yeuCau, heThong: yeuCau.heThong && doiLopTrongLoiNhac(yeuCau.heThong, khoi), noiDung: yeuCau.giuNguyenNoiDung ? yeuCau.noiDung : doiLopTrongLoiNhac(yeuCau.noiDung, khoi) };
   const kq = await goiModel(m, khoa, yc);
   return { ...kq, model: m };
 }
