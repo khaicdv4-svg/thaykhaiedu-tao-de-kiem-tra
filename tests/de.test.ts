@@ -3,7 +3,7 @@ import { MAU_MA_TRAN_CHUNG } from '../src/core/matrix/templates';
 import { cacNhomLuaChon, danhSachCau, taoMaTranRiengRong, type LuaChon } from '../src/core/matrix/matrix-template';
 import { taoDacTa } from '../src/core/dac-ta/dac-ta';
 import { xepDongTheoCau } from '../src/core/dac-ta/dac-ta';
-import { TRANG_THAI_CHI_DO_DUYET, soDongTraLoi, cauDaXong, dungLaiDe, kiemDinhDe, layNoiDung, taoDeTuDacTa, tienDoDe, trangThaiDeSauKhiSua, trangThaiDeSauKiemDinh, type DeKiemTra } from '../src/core/de/de';
+import { TRANG_THAI_CHI_DO_DUYET, soDongTraLoi, chiaDeuDapAn, lechTungCau, cauDaXong, dungLaiDe, kiemDinhDe, layNoiDung, taoDeTuDacTa, tienDoDe, trangThaiDeSauKhiSua, trangThaiDeSauKiemDinh, type DeKiemTra } from '../src/core/de/de';
 import type { MaTranChung, MaTranRieng } from '../src/types/matrix-template';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -298,4 +298,35 @@ describe('Dựng lại đề khi đặc tả chỉ đổi yêu cầu hình (02/1
     expect(kq.doiHinh).toEqual([]);
     expect(kq.de.cau.find((c) => c.khoa === dacTaHinh.dong[0].khoa)!.hinh).toEqual([hinhCu]);
   });
+});
+
+describe('Kiểm định theo khối từ đặc tả đến rà soát đề', () => {
+  it.each([1, 2, 3, 4, 5])('lớp %i dùng cùng số phương án ở mọi bước', (lop) => {
+    const so = lop <= 3 ? 3 : 4;
+    const trong = taoDeTuDacTa(dacTa, 1, {}, undefined, lop);
+    expect(trong.cau.find(c => c.dang === 'NLC')!.luaChon).toHaveLength(so);
+    const de = dienDu(trong);
+    for (const c of de.cau) if (c.dang === 'NLC') c.luaChon = c.luaChon.slice(0, so);
+    expect(kiemDinhDe(dacTa, de, { lop }).loi).toEqual([]);
+    expect(lechTungCau(dacTa, de, lop)).toEqual({});
+    expect(tienDoDe(de, lop).xong).toBe(tienDoDe(de, lop).tong);
+    expect(kiemDinhDe(dacTa, de, { lop: so === 3 ? 4 : 3 }).hopLe).toBe(false);
+  });
+  it('phát hiện YCCĐ lệch ngay cả khi điểm và mức vẫn đúng', () => {
+    const de = dienDu(taoDeTuDacTa(dacTa, 1));
+    de.cau[0].yccd = 'Nội dung khác';
+    expect(kiemDinhDe(dacTa, de).loi.join()).toMatch(/yêu cầu cần đạt/);
+    expect(lechTungCau(dacTa, de)[de.cau[0].khoa].join()).toMatch(/Yêu cầu cần đạt/);
+  });
+});
+
+it('đảo ba lựa chọn vẫn giữ đáp án và không sinh phương án D', () => {
+  const mau = dienDu(taoDeTuDacTa(dacTa, 1)).cau.find(c => c.dang === 'NLC')!;
+  const cau = Array.from({ length: 6 }, (_, i) => ({ ...mau, khoa: String(i), cau: String(i+1), luaChon: ['Sai', 'Đúng', 'Khác'], dapAn: 'B' }));
+  const doi = chiaDeuDapAn(cau);
+  expect(doi.size).toBeGreaterThan(0);
+  for (const c of doi.values()) {
+    expect(c.luaChon).toHaveLength(3);
+    expect(c.luaChon['ABC'.indexOf(c.dapAn)]).toBe('Đúng');
+  }
 });

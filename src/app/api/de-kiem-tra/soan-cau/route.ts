@@ -1,3 +1,4 @@
+import { heThongTheoLop, loiNlcAI } from '@/core/de/kiem-tra-nlc-ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.repository';
 import { nguCanhBaiViet, nguCanhChoCau } from '@/lib/repositories/sach.repository';
@@ -52,9 +53,13 @@ export async function POST(req: NextRequest) {
     let nhac = '';
     let lechDang: string[] = [];
     for (let lan = 0; lan < 3; lan++) {
-      const kq = await goiAITheoViec('SOAN_DE', { heThong: HE_THONG_SOAN_CAU_TU_SACH, noiDung: nhac ? `${noiDung}\n\n${nhac}` : noiDung, toiDaToken: 2500 + 400 * soY, timWeb: false });
+      const kq = await goiAITheoViec('SOAN_DE', { heThong: heThongTheoLop(HE_THONG_SOAN_CAU_TU_SACH, khoi), noiDung: nhac ? `${noiDung}\n\n${nhac}` : noiDung, toiDaToken: 2500 + 400 * soY, timWeb: false });
       const x = docCauAISoan(kq.traLoi);
       if (!x) { nhac = 'Lần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.'; continue; }
+      if (d.dang === 'NLC' && !x.khongDuCanCu) {
+        const loi = loiNlcAI(x, khoi);
+        if (loi) { cau = null; nhac = loi; continue; }
+      }
       if (viet && !x.khongDuCanCu) {
         // Đề viết: chỉ giữ câu yêu cầu (bỏ gợi ý), luôn có danh sách đề để chọn
         const ds = (x.cacDe?.length ? x.cacDe : [{ deBai: x.deBai, huongDanCham: x.huongDanCham }]).map((e) => ({ deBai: boGoiYDeViet(e.deBai), huongDanCham: e.huongDanCham || x.huongDanCham }));

@@ -459,7 +459,7 @@ export function saoChepDeSangKyMoi(dacTaDich: DacTa, phienBanDich: number, nguon
 }
 
 /** Dựng lại đề khi đặc tả đổi: giữ nội dung câu còn nguyên yêu cầu; báo câu mới, câu bị bỏ, câu đổi yêu cầu cần soạn lại. */
-export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra): { de: DeKiemTra; moi: string[]; bo: string[]; doi: string[]; doiHinh: string[] } {
+export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra, lop?: number | null): { de: DeKiemTra; moi: string[]; bo: string[]; doi: string[]; doiHinh: string[] } {
   // Chỉ giữ nội dung câu khi yêu cầu của câu còn y nguyên (YCCĐ, mức, hình thức, dạng, ý nhỏ).
   // Câu đổi yêu cầu thì soạn lại: câu cũ không còn đo đúng YCCĐ mới.
   const gon = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -485,7 +485,7 @@ export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra): 
       } else noiDungCu[c.khoa] = tatCa[c.khoa];
     } else if (c.deBai.trim()) doi.push(c.khoa);
   }
-  const de = taoDeTuDacTa(dacTaMoi, phienBanMoi, noiDungCu, cu.tiengViet);
+  const de = taoDeTuDacTa(dacTaMoi, phienBanMoi, noiDungCu, cu.tiengViet, lop);
   const khoaMoi = new Set(dacTaMoi.dong.map((r) => r.khoa));
   const khoaCu = new Set(cu.cau.map((c) => c.khoa));
   const moi = dacTaMoi.dong.filter((r) => !khoaCu.has(r.khoa)).map((r) => r.khoa);
@@ -498,8 +498,8 @@ export function dungLaiDe(dacTaMoi: DacTa, phienBanMoi: number, cu: DeKiemTra): 
 // ---------------------------------------------------------------------------
 
 /** Một câu coi là xong khi có đề bài, đáp án (hoặc hướng dẫn chấm với bài viết) và lựa chọn đủ. */
-export function cauDaXong(c: CauDe): boolean {
-  return kiemDinhMotCau(c).length === 0;
+export function cauDaXong(c: CauDe, lop?: number | null): boolean {
+  return kiemDinhMotCau(c, lop).length === 0;
 }
 
 /**
@@ -519,9 +519,9 @@ export function nhomOTheoCau<T extends Pick<CauDe, 'cau' | 'khoa'>>(cau: T[]): T
 }
 
 /** Tiến độ tính theo câu: một câu chỉ tính là xong khi mọi ý (mọi ô) của câu đó đã đủ. */
-export function tienDoDe(d: DeKiemTra): { xong: number; tong: number } {
+export function tienDoDe(d: DeKiemTra, lop?: number | null): { xong: number; tong: number } {
   const nhom = nhomOTheoCau(d.cau);
-  return { xong: nhom.filter((ds) => ds.every(cauDaXong)).length, tong: nhom.length };
+  return { xong: nhom.filter((ds) => ds.every((c) => cauDaXong(c, lop))).length, tong: nhom.length };
 }
 
 /** Số câu còn ô trống (chưa có đề bài). Câu chia ý chỉ tính một lần. */
@@ -898,6 +898,7 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
       loi.push(`${t}: có trong đặc tả nhưng chưa có trong đề.`);
       continue;
     }
+    if (chuanHoa(c.yccd ?? '') !== chuanHoa(r.yccd ?? '')) loi.push(`${t}: yêu cầu cần đạt không khớp đặc tả.`);
     if (c.muc !== r.muc || c.hinhThuc !== r.hinhThuc || c.dang !== r.dang || lamTron(c.diem) !== lamTron(r.diem)) {
       loi.push(`${t}: mức, hình thức, dạng câu hoặc điểm không khớp đặc tả.`);
     }
@@ -1015,12 +1016,13 @@ export function chiaDeuDapAn<T extends Pick<CauDe, 'khoa' | 'cau' | 'dapAn' | 'l
   for (const c of xepDongTheoCau(cau.map((x) => x))) {
     const chu = chuCaiDapAnTN(c);
     if (!chu) continue;
-    const dao = (!duocDoi || duocDoi.has(c.khoa)) && c.luaChon.length === 4 && c.luaChon.every((x) => x.trim()) && !c.luaChon.some((x) => PA_KHONG_DAO.test(x));
+    const nhan = NHAN_LUA_CHON.slice(0, c.luaChon.length);
+    const dao = (!duocDoi || duocDoi.has(c.khoa)) && [3, 4].includes(c.luaChon.length) && c.luaChon.every((x) => x.trim()) && !c.luaChon.some((x) => PA_KHONG_DAO.test(x));
     let dich = chu;
     // Chữ đang có đã đều (khác câu trước, thuộc nhóm ít dùng nhất) thì giữ, không đảo thừa
-    const minKhacTruoc = Math.min(...NHAN_LUA_CHON.filter((x) => x !== truoc).map((x) => dem[x]));
+    const minKhacTruoc = Math.min(...nhan.filter((x) => x !== truoc).map((x) => dem[x]));
     if (dao && !(chu !== truoc && dem[chu] === minKhacTruoc)) {
-      const ungVien = [...NHAN_LUA_CHON].sort((a, b) =>
+      const ungVien = [...nhan].sort((a, b) =>
         (a === truoc ? 1 : 0) - (b === truoc ? 1 : 0)
         || dem[a] - dem[b]
         || ((thuTuUuTien.indexOf(a) - i + 4) % 4) - ((thuTuUuTien.indexOf(b) - i + 4) % 4));
@@ -1028,9 +1030,9 @@ export function chiaDeuDapAn<T extends Pick<CauDe, 'khoa' | 'cau' | 'dapAn' | 'l
       if (dich !== chu) {
         const cu = NHAN_LUA_CHON.indexOf(chu as (typeof NHAN_LUA_CHON)[number]);
         const moi = NHAN_LUA_CHON.indexOf(dich as (typeof NHAN_LUA_CHON)[number]);
-        const khac = [0, 1, 2, 3].filter((k) => k !== cu);
+        const khac = nhan.map((_, k) => k).filter((k) => k !== cu);
         const thuTu: number[] = [];
-        for (let v = 0; v < 4; v++) thuTu.push(v === moi ? cu : khac.shift()!);
+        for (let v = 0; v < nhan.length; v++) thuTu.push(v === moi ? cu : khac.shift()!);
         kq.set(c.khoa, { ...c, luaChon: thuTu.map((k) => c.luaChon[k]), dapAn: dich });
       }
     }
@@ -1063,7 +1065,7 @@ export function canhBaoPhanBoDapAn(cau: Pick<CauDe, 'cau' | 'dapAn' | 'luaChon' 
  * Chỗ lệch của TỪNG câu so với đặc tả, để đánh dấu ngay trên màn Xem đề: sai mức, dạng câu, điểm; thiếu đề bài,
  * phương án, đáp án; sai dạng bài giáo viên chọn. Khóa là khóa câu. Câu không lệch thì không có trong kết quả.
  */
-export function lechTungCau(dacTa: DacTa, de: DeKiemTra): Record<string, string[]> {
+export function lechTungCau(dacTa: DacTa, de: DeKiemTra, lop?: number | null): Record<string, string[]> {
   const kq: Record<string, string[]> = {};
   const dong = new Map(dacTa.dong.map((r) => [r.khoa, r]));
   const boTen = (x: string, c: CauDe) => x.replace(`${nhanCau(c)}: `, '');
@@ -1072,12 +1074,13 @@ export function lechTungCau(dacTa: DacTa, de: DeKiemTra): Record<string, string[
     const ds: string[] = [];
     if (!r) ds.push('Câu này không còn trong đặc tả.');
     else {
+      if (chuanHoa(c.yccd ?? '') !== chuanHoa(r.yccd ?? '')) ds.push('Yêu cầu cần đạt không khớp đặc tả.');
       if (c.muc !== r.muc) ds.push(`Mức ${c.muc}, đặc tả ghi Mức ${r.muc}.`);
       if (c.hinhThuc !== r.hinhThuc || c.dang !== r.dang) ds.push('Hình thức hoặc dạng câu khác đặc tả.');
       if (lamTron(c.diem) !== lamTron(r.diem)) ds.push(`${String(c.diem).replace('.', ',')} điểm, đặc tả ghi ${String(r.diem).replace('.', ',')} điểm.`);
       ds.push(...kiemTraDangBai(r.dangBai, c));
     }
-    ds.push(...kiemDinhMotCau(c).map((x) => boTen(x, c)));
+    ds.push(...kiemDinhMotCau(c, lop).map((x) => boTen(x, c)));
     if (ds.length) kq[c.khoa] = [...new Set(ds)];
   }
   return kq;

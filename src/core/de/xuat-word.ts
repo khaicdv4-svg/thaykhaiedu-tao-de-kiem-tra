@@ -37,7 +37,7 @@ import {
   WidthType,
 } from 'docx';
 import { TEN_KIEU_HINH } from '@/core/dac-ta/dac-ta';
-import { NHAN_LUA_CHON, chiSoHinhChuaGan, chuCaiDapAnTN, dapAnHienThi, gomNhomTracNghiem, laBaiToanLoiVan, laDienChoCham, laPhanCauTach, moRongChoCham, nhanCau, soDongToiThieu, soDongTraLoi, tachDeBaiTheoKhung, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
+import { nhanLuaChonTheoLop, NHAN_LUA_CHON, chiSoHinhChuaGan, chuCaiDapAnTN, dapAnHienThi, gomNhomTracNghiem, laBaiToanLoiVan, laDienChoCham, laPhanCauTach, moRongChoCham, nhanCau, soDongToiThieu, soDongTraLoi, tachDeBaiTheoKhung, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
 import type { DacTa } from '@/core/dac-ta/dac-ta';
 import { tachPhanSo } from '@/core/de/phan-so';
 
@@ -1070,14 +1070,14 @@ export function cacPhanTiengViet(t: ThongTinDe, deGoc: DeKiemTra): ISectionOptio
   const loiDan = [
     `II. ĐỌC HIỂU: ${fmtDiem(diemDocHieu)} điểm`,
     `Em đọc bài “${tv.baiDocHieu.tieuDe}” rồi làm các bài tập sau:`,
-    ...(dsTN ? [`Khoanh tròn vào chữ cái (A, B, C, D) trước ý trả lời đúng nhất cho từng câu hỏi ${dsTN} và làm các bài tập dưới đây:`] : []),
+    ...(dsTN ? [`Khoanh tròn vào chữ cái (${nhanLuaChonTheoLop(lopCua(t)).join(', ')}) trước ý trả lời đúng nhất cho từng câu hỏi ${dsTN} và làm các bài tập dưới đây:`] : []),
   ];
   const choTrongDocHieu = phanBoChoTrong(cauDocHieu, 'TIENG_VIET', CAO_DAU_DE + uocLuongCaoDoan(loiDan));
   const toCauHoi = [
     ...dauDe(t, { tenMon: 'TIẾNG VIỆT (ĐỌC HIỂU)', phut: 30 }),
     doan([tr(`II. ĐỌC HIỂU: ${fmtDiem(diemDocHieu)} điểm`, { bold: true })], { truoc: 80 }),
     doan([tr('Em đọc bài '), tr(`“${tv.baiDocHieu.tieuDe}”`, { italics: true }), tr(' rồi làm các bài tập sau:')], { thut: 300 }),
-    ...(dsTN ? [doan(`Khoanh tròn vào chữ cái (A, B, C, D) trước ý trả lời đúng nhất cho từng câu hỏi ${dsTN} và làm các bài tập dưới đây:`, { sau: 40 })] : []),
+    ...(dsTN ? [doan(`Khoanh tròn vào chữ cái (${nhanLuaChonTheoLop(lopCua(t)).join(', ')}) trước ý trả lời đúng nhất cho từng câu hỏi ${dsTN} và làm các bài tập dưới đây:`, { sau: 40 })] : []),
     bangCau(cauDocHieu, true, 'TIENG_VIET', choTrongDocHieu),
     doan([tr('HẾT ĐỀ', { bold: true })], { align: AlignmentType.CENTER, truoc: 120 }),
   ];

@@ -520,7 +520,7 @@ export async function luuDe(maMon: string, ky: string, dacTaId: string, de: DeKi
   const { chon, moiNhat } = await layDacTaDeKeThua(supabase, orgId, maMon, ky, dacTaId, user.id);
   if (chon.phienBan !== de.phien_ban_dac_ta) throw new Error('Số phiên bản đặc tả ghi trong đề không đúng.');
 
-  const kiemDinh = kiemDinhDe(chon.duLieu, de, { phienBanDacTaMoiNhat: moiNhat.phienBan ?? undefined });
+  const kiemDinh = kiemDinhDe(chon.duLieu, de, { lop: KHOI, phienBanDacTaMoiNhat: moiNhat.phienBan ?? undefined });
   const muonGui = trangThai === 'SAN_SANG_DUYET';
   if (muonGui && !kiemDinh.hopLe) throw new Error(`Đề còn lỗi, chưa gửi thẩm định được: ${kiemDinh.loi[0]}`);
   let tt: TrangThaiDe = muonGui ? 'CAN_KIEM_TRA' : trangThai;
@@ -640,7 +640,7 @@ export async function chuyenTrangThaiDe(id: string, hanhDong: string, ghiChu: st
   if (hanhDong === 'PHE_DUYET' || hanhDong === 'XAC_NHAN_TO' || hanhDong === 'GUI_THAM_DINH' || hanhDong === 'DUYET_CHEO') {
     const { orgId } = await layNguoiDung();
     const { chon, moiNhat } = await layDacTaDeKeThua(supabase, orgId, ban.maMon, ban.ky, ban.dacTaId);
-    const kq = kiemDinhDe(chon.duLieu, ban.duLieu, { phienBanDacTaMoiNhat: moiNhat.phienBan ?? undefined });
+    const kq = kiemDinhDe(chon.duLieu, ban.duLieu, { lop: await layKhoiLamViec(), phienBanDacTaMoiNhat: moiNhat.phienBan ?? undefined });
     if (!kq.hopLe) throw new Error(`Đề còn lỗi, chưa ${hanhDong === 'PHE_DUYET' || hanhDong === 'DUYET_CHEO' ? 'duyệt' : hanhDong === 'GUI_THAM_DINH' ? 'gửi kiểm tra' : 'duyệt cấp tổ'} được: ${kq.loi[0]}`);
   }
   const { data, error } = await supabase.rpc('chuyen_trang_thai_de', { p_de: id, p_hanh_dong: hanhDong, p_ghi_chu: ghiChu.trim().slice(0, 1000) || null });

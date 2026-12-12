@@ -85,6 +85,19 @@ describe('Xuất Word môn Tiếng Việt', () => {
   };
   const ttTv = { tenTruong: 'TRƯỜNG TIỂU HỌC TRẦN VĂN ƠN', tieuDeKy: 'KTĐK CUỐI HKI - NĂM HỌC 2026 - 2027', tenMon: 'TIẾNG VIỆT', thoiGianPhut: 30 };
 
+  it.each([1, 2, 3, 4, 5])('Word Tiếng Việt lớp %i ghi đúng phương án và tách phần chấm', async (lop) => {
+    const so = lop <= 3 ? 3 : 4;
+    const mau = { ...deTv, cau: deTv.cau.map(c => ({ ...c, luaChon: c.luaChon.slice(0, so) })) };
+    const buf = await Packer.toBuffer(dungTaiLieuTiengViet({ ...ttTv, lop }, mau));
+    const chu = await docChuTuDocx(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+    const [bai, cham] = chu.split('HƯỚNG DẪN CHẤM MÔN TIẾNG VIỆT');
+    expect(bai).toContain(so === 3 ? '(A, B, C)' : '(A, B, C, D)');
+    expect(bai).toContain(`ĐỌC HIỂU) - Lớp ${lop}`);
+    expect(bai).not.toContain('Gợi ý đáp án');
+    expect(cham).toContain('Trả lời bài 4.');
+    if (so === 3) expect(bai).not.toContain('Phương án bốn');
+  });
+
   it('dựng một tệp gồm đủ các phần của bộ đề', async () => {
     const buf = await Packer.toBuffer(dungTaiLieuTiengViet(ttTv, deTv));
     if (process.env.XUAT_TV) writeFileSync(process.env.XUAT_TV, buf);

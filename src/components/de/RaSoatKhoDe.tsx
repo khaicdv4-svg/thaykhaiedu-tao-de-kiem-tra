@@ -7,6 +7,7 @@
  */
 
 import { tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
+import { useAuth } from '@/core/contexts/AuthContext';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, XCircle } from 'lucide-react';
@@ -31,6 +32,7 @@ async function lay<T>(url: string): Promise<{ ok: boolean; j: T & { error?: stri
 }
 
 export function RaSoatKhoDe() {
+  const { khoiLamViec } = useAuth();
   const [dong, setDong] = useState<DongKetQua[]>([]);
   const [trung, setTrung] = useState<CauTrung[]>([]);
   const [dang, setDang] = useState(true);
@@ -55,14 +57,14 @@ export function RaSoatKhoDe() {
         const de = ct.ok ? ct.j.de?.duLieu : undefined;
         if (!de) return { ...d, kq: null, loiTai: ct.j.error ?? 'Không đọc được nội dung đề.' };
         if (!dt) return { ...d, kq: null, de, loiTai: 'Chưa có đặc tả đã xác nhận để đối chiếu.' };
-        return { ...d, de, kq: kiemDinhDe(dt.duLieu, de, { phienBanDacTaMoiNhat: dt.phienBan ?? undefined }) };
+        return { ...d, de, kq: kiemDinhDe(dt.duLieu, de, { lop: khoiLamViec, phienBanDacTaMoiNhat: dt.phienBan ?? undefined }) };
       }));
       kq.push(...lo);
       setDong([...kq]);
     }
     setTrung(timCauTrungGiuaCacDe(kq.filter((d) => d.de).map((d) => ({ id: d.id, maDe: d.maDe, maMon: d.maMon, ky: d.ky, de: d.de! }))));
     setDang(false);
-  }, []);
+  }, [khoiLamViec]);
 
   useEffect(() => { void quet(); }, [quet]);
 

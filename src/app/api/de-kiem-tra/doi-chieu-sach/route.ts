@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.repository';
 import { nguCanhChoCau } from '@/lib/repositories/sach.repository';
 import { nguCanhChuongTrinhDe } from '@/lib/repositories/pham-vi-de.repository';
-import { HE_THONG_DOI_CHIEU_DOC_HIEU, HE_THONG_DOI_CHIEU_SACH, docKetQuaDoiChieu, loiNhacDoiChieu } from '@/core/chuong-trinh/sach';
+import { HE_THONG_DOI_CHIEU_DOC_HIEU, HE_THONG_DOI_CHIEU_SACH, gioiHanTheoNguon, docKetQuaDoiChieu, loiNhacDoiChieu } from '@/core/chuong-trinh/sach';
 import { TEN_MON } from '@/core/chuong-trinh/mon';
 import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
 
@@ -53,8 +53,7 @@ export async function POST(req: NextRequest) {
       kq = docKetQuaDoiChieu(r.traLoi);
     }
     if (!kq) return NextResponse.json({ error: 'AI chưa trả về kết quả hợp lệ. Thầy bấm đối chiếu lại.' }, { status: 422 });
-    // Câu đọc hiểu: bài đọc không thuộc SGK nên không có chuyện chép sách
-    if (baiDoc) kq.chepNguyenSach = 'khong';
+    kq = gioiHanTheoNguon(kq, ngu, !!baiDoc);
     return NextResponse.json({ success: true, ketQua: kq, khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: ngu.thieu, coSgv: !!ngu.sgv, theoBaiDoc: !!baiDoc, model: tt.model });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

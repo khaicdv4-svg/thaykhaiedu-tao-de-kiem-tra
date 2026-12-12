@@ -10,6 +10,7 @@
  */
 
 import { tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
+import { useAuth } from '@/core/contexts/AuthContext';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ClipboardCheck, Download, Loader2, Pencil } from 'lucide-react';
@@ -77,6 +78,7 @@ async function goiJson<T>(url: string, init?: RequestInit): Promise<{ ok: boolea
 const post = (url: string, body: unknown) => goiJson<object>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export default function KhoDePage() {
+  const { khoiLamViec } = useAuth();
   const [ds, setDs] = useState<DongKho[]>([]);
   // Kiểm định cả kho: chỉ rà khi mở (hoặc vào thẳng /tests#kiem-dinh)
   const [moKiemDinh, setMoKiemDinh] = useState(false);
@@ -146,10 +148,10 @@ export default function KhoDePage() {
       const dtm = dt.ok ? dt.j.moiNhat : null;
       setDacTa(dtm);
       setLichSu(ct.j.lichSu ?? []); setNhanXet(ct.j.nhanXet ?? []); setPhienBan(ct.j.phienBan ?? []); setPhanCong(ct.j.phanCong ?? []); setChiaSe(ct.j.chiaSe ?? []);
-      if (dtm) setKq(kiemDinhDe(dtm.duLieu, ban.duLieu, { phienBanDacTaMoiNhat: dtm.phienBan ?? undefined }));
+      if (dtm) setKq(kiemDinhDe(dtm.duLieu, ban.duLieu, { lop: khoiLamViec, phienBanDacTaMoiNhat: dtm.phienBan ?? undefined }));
     }
     setDangMo(false);
-  }, []);
+  }, [khoiLamViec]);
 
   useEffect(() => {
     void napDs();

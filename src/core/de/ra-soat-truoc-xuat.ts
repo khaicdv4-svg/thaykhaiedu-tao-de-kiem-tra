@@ -71,13 +71,16 @@ export function danhGiaDoiChieu(d: DoiChieuRaSoat): { mucDo: MucRaSoat; lyDo: st
   if (d.dapAnDung === 'khong') canSua.push('Đáp án hoặc hướng dẫn chấm chưa đúng');
   if (d.trongPhamVi === 'khong') canXem.push('Có thể vượt yêu cầu cần đạt hoặc chưa học đến tuần kiểm tra');
   if (d.chepNguyenSach === 'co') canXem.push('Câu gần như chép nguyên bài tập trong sách');
-  if (d.dapAnDung === 'khong_du_can_cu') chuaCanCu.push('chưa kiểm được đáp án');
-  if (d.khopSach === 'khong_du_can_cu') chuaCanCu.push('chưa đủ chữ trang sách để so kiến thức');
-  if (d.trongPhamVi === 'khong_du_can_cu') chuaCanCu.push('chưa xác định được phạm vi');
+  if (d.dapAnDung !== 'co' && d.dapAnDung !== 'khong') chuaCanCu.push('chưa kiểm được đáp án');
+  if (d.khopSach !== 'co' && d.khopSach !== 'khong') chuaCanCu.push('chưa đủ chữ trang sách để so kiến thức');
+  if (d.trongPhamVi !== 'co' && d.trongPhamVi !== 'khong') chuaCanCu.push('chưa xác định được phạm vi');
 
-  if (canSua.length) return { mucDo: 'CAN_SUA', lyDo: [...canSua, ...canXem] };
-  if (canXem.length) return { mucDo: 'CAN_XEM', lyDo: canXem };
-  if (chuaCanCu.length) return { mucDo: 'CHUA_DU_CAN_CU', lyDo: [`AI ${chuaCanCu.join(', ')}`] };
+  if (d.chepNguyenSach !== 'co' && d.chepNguyenSach !== 'khong') chuaCanCu.push('chưa xác định được câu có chép nguyên sách hay không');
+  const thieu = chuaCanCu.length ? [`AI ${chuaCanCu.join(', ')}`] : [];
+
+  if (canSua.length) return { mucDo: 'CAN_SUA', lyDo: [...canSua, ...canXem, ...thieu] };
+  if (canXem.length) return { mucDo: 'CAN_XEM', lyDo: [...canXem, ...thieu] };
+  if (chuaCanCu.length) return { mucDo: 'CHUA_DU_CAN_CU', lyDo: thieu };
   return { mucDo: 'DAT', lyDo: [] };
 }
 

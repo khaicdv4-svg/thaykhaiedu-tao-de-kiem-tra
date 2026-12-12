@@ -316,3 +316,15 @@ Quy tắc bắt buộc:
 export function loiNhacVietLai(c: CauChoAI, yeuCau: string): string {
   return `${mota(c)}\n\nYÊU CẦU CỦA GIÁO VIÊN: ${yeuCau}\n\nViết lại câu theo yêu cầu trên.`;
 }
+
+/** PPCT có thể xác nhận phạm vi nhưng không chứng minh câu trùng hay khớp sách. */
+export function gioiHanTheoNguon(kq: KetQuaDoiChieu, ngu: Pick<NguCanhSach, 'sgk' | 'sgv'>, theoBaiDoc: boolean): KetQuaDoiChieu {
+  if (theoBaiDoc) return { ...kq, chepNguyenSach: 'khong' };
+  if (ngu.sgk.trim()) return kq;
+  return {
+    ...kq,
+    khopSach: ngu.sgv.trim() ? kq.khopSach : 'khong_du_can_cu',
+    chepNguyenSach: 'khong_du_can_cu',
+    nhanXet: ['Thiếu nội dung SGK để kiểm tra trùng lặp. Hãy bổ sung trang sách hoặc kiểm tra thủ công.', ...kq.nhanXet],
+  };
+}

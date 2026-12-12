@@ -1,3 +1,4 @@
+import { heThongTheoLop, loiNlcAI } from '@/core/de/kiem-tra-nlc-ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.repository';
 import { nguCanhChuongTrinhDe } from '@/lib/repositories/pham-vi-de.repository';
@@ -33,11 +34,15 @@ export async function POST(req: NextRequest) {
     const noiDungDu = chuongTrinh ? `${noiDung}\n\n${chuongTrinh}` : noiDung;
     let kq = null;
     for (let lan = 0; lan < 2 && !kq; lan++) {
-      const tl = await goiAITheoViec('SOAN_DE', { heThong: HE_THONG_SOAN_NHIEU_CAU, noiDung: lan ? `${noiDungDu}\n\nLần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.` : noiDungDu, toiDaToken: 1500 * soCau + 500, timWeb: false });
+      const tl = await goiAITheoViec('SOAN_DE', { heThong: heThongTheoLop(HE_THONG_SOAN_NHIEU_CAU, khoi), noiDung: lan ? `${noiDungDu}\n\nLần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.` : noiDungDu, toiDaToken: 1500 * soCau + 500, timWeb: false });
       kq = docNhieuCauAISoan(tl.traLoi);
     }
     if (!kq) return NextResponse.json({ error: 'AI chưa trả về câu hợp lệ. Thầy bấm soạn lại.' }, { status: 422 });
     if (kq.khongDuCanCu || !kq.cau.length) return NextResponse.json({ error: kq.ghiChu || 'Các trang sách chưa đủ căn cứ để soạn.', thieu: ngu.thieu }, { status: 422 });
+    if (b.dang === 'NLC') {
+      const loi = kq.cau.slice(0, soCau).map((c) => loiNlcAI(c, khoi)).find(Boolean);
+      if (loi) return NextResponse.json({ error: loi }, { status: 422 });
+    }
     return NextResponse.json({ success: true, cau: kq.cau.slice(0, soCau), khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: ngu.thieu, model: tt.model });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
