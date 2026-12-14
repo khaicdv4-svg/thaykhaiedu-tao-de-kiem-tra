@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     for (let lan = 0; lan < 3; lan++) {
       const con = han - Date.now();
       if (con < 5000) break;
-      const kq = await goiAITheoViec('SOAN_DE', { heThong: heThongTheoLop(HE_THONG_SOAN_CAU_TU_SACH, khoi), noiDung: nhac ? `${noiDung}\n\n${nhac}` : noiDung, toiDaToken: 2500 + 400 * soY, timWeb: false, choDuPhong: true, choToiDa: con });
+      const kq = await goiAITheoViec('SOAN_DE', { giuNguyenNoiDung: true, heThong: heThongTheoLop(HE_THONG_SOAN_CAU_TU_SACH, khoi), noiDung: nhac ? `${noiDung}\n\n${nhac}` : noiDung, toiDaToken: 2500 + 400 * soY, timWeb: false, choDuPhong: true, choToiDa: con });
       if (kq.model) luotAI.push({ ten: kq.model.ten, usd: phiToken(kq.model, kq), ms: kq.thoiGianMs, bao: kq.bao });
       const x = docCauAISoan(kq.traLoi);
       if (!x) { nhac = 'Lần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.'; continue; }

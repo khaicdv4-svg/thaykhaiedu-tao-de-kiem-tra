@@ -45,7 +45,8 @@ export async function POST(req: NextRequest) {
     const tuanBai = ct?.tuanCuaBai(d.baiHoc ?? '') ?? [];
     const moc = tuanBai.length ? `Bài trùng tên trong PPCT ở tuần ${tuanBai.join(', ')}` : '';
     const chuongTrinh = [ct?.noiDung, moc].filter(Boolean).join('\n');
-    const nlc = d.dang === 'NLC';
+    // Ma trận cũ có câu chọn phương án chỉ ghi TN, chưa gắn mã dạng.
+    const nlc = d.dang === 'NLC' || (!d.dang && d.hinhThuc === 'TN' && !!c.luaChon?.some(v => v.trim()));
     const ds = d.dang === 'DS';
     const giaiMo = !nlc && !ds && b.giaiDocLap === true;
     const anDapAn = nlc || ds || giaiMo;

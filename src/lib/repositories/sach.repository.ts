@@ -252,7 +252,7 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
       const t = await trangCuaSach(supabase, sgk.id, tu, den);
       const trangs: TrangSach[] = t.map((x) => ({ trang: x.trangPdf - sgk.trang_dau_pdf + 1, noiDung: x.noiDung }));
       rong.sgk = gopTrang('SGK', trangs);
-      rong.trangSgkCoChu = trangs.map((x) => x.trang);
+      rong.trangSgkCoChu = trangs.filter(x => x.noiDung.trim()).map((x) => x.trang);
       if (!trangs.length) thieu.push(`SGK tr. ${khoang.tu}–${khoang.den} chưa có chữ (PDF ảnh quét chưa được đọc hoặc trang nằm ngoài file). Thầy kiểm tra "Trang số 1 của sách" khi tải lên, hoặc cho AI đọc các trang này.`);
       else if (trangs.length < khoang.den - khoang.tu + 1) thieu.push(`Chỉ có chữ của ${trangs.length}/${khoang.den - khoang.tu + 1} trang SGK trong khoảng tr. ${khoang.tu}–${khoang.den}.`);
     }
@@ -266,7 +266,6 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
     const chu = gopBaiSgk(kqChung.bai, khoang.tu, khoang.den);
     if (chu) {
       rong.sgk = chu;
-      rong.trangSgkCoChu = Array.from({ length: khoang.den - khoang.tu + 1 }, (_, i) => khoang.tu + i);
       const i = thieu.findIndex((x) => x.startsWith(`SGK tr. ${khoang.tu}`) || x.startsWith(`Chưa tải SGK tập ${tap}`));
       if (i >= 0) thieu.splice(i, 1);
       thieu.push(GHI_CHU_OCR);
@@ -287,7 +286,6 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
       if (chu) {
         rong.sgk = chu;
         rong.khoang = { tap: kqTen.tapTimThay, tu, den, nguon: 'MUC_LUC' };
-        rong.trangSgkCoChu = Array.from({ length: Math.min(12, den - tu + 1) }, (_, i) => tu + i);
         const i = thieu.findIndex((x) => x.startsWith('Chưa xác định được trang SGK'));
         if (i >= 0) thieu.splice(i, 1);
         thieu.push(GHI_CHU_OCR);
@@ -303,7 +301,8 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
     const trangs: TrangSach[] = t.map((x) => ({ trang: x.trangPdf - sgvSach.trang_dau_pdf + 1, noiDung: x.noiDung }));
     const chon = chonTrangSgv(trangs, dong.baiHoc);
     rong.sgv = gopTrang('SGV', chon);
-    if (!chon.length) thieu.push('Không tìm thấy trang SGV nhắc tên bài này.');
+    if (!t.some(x => x.noiDung.trim())) thieu.push('SGV đã tải lên nhưng chưa có văn bản. Hãy đọc chữ từ PDF trong Kho sách nếu cần đối chiếu SGV.');
+    else if (!chon.length) thieu.push('Không tìm thấy trang SGV nhắc tên bài này.');
   }
   return rong;
 }

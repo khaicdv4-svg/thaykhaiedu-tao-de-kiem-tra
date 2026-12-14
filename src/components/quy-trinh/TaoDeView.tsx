@@ -516,7 +516,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   /** Dạng bài và ghi chú gộp lại, cho chỗ AI viết lại câu (chỉ nhận một ô yêu cầu). */
   const ghiChuDacTa = (c: CauDe) => [dangBaiCua(c) && `Dạng bài bắt buộc: ${dangBaiCua(c)}`, ghiChuRieng(c)].filter(Boolean).join('. ') || undefined;
   const moTaTrang = (kh: { tap: number | null; tu: number; den: number } | null | undefined, co: number[] | undefined) =>
-    kh ? `SGK${kh.tap ? ` tập ${kh.tap}` : ''} tr. ${kh.tu}${kh.den > kh.tu ? `–${kh.den}` : ''}${co ? `, có chữ ${co.length} trang` : ''}` : undefined;
+    kh ? `SGK${kh.tap ? ` tập ${kh.tap}` : ''} tr. ${kh.tu}${kh.den > kh.tu ? `–${kh.den}` : ''}${co?.length ? `, có chữ ${co.length} trang` : ', chưa xác minh từng trang'}` : undefined;
   const soanTuSach = async (c: CauDe) => {
     setSach((g) => ({ ...g, [c.khoa]: { dang: 'soan' } }));
     const r = await goiCoPhi<{ cau?: NonNullable<KetQuaSach['soan']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/soan-cau', {

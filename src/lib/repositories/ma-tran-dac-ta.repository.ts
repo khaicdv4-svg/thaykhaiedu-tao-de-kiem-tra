@@ -750,7 +750,7 @@ export async function saoChepDe(maMon: string, kyNguon: string, kyDich: string):
   if (daCo) throw new Error('Kì đích đã có đề của bạn. App không ghi đè; mở đề đó ở bước 4 để sửa.');
   const { moiNhat } = await layDacTa(maMon, kyDich);
   if (!moiNhat || !moiNhat.duLieu || moiNhat.phienBan == null) throw new Error('Kì đích chưa có đặc tả đã xác nhận. Làm ma trận và đặc tả cho kì đó ở bước 2, 3 trước.');
-  const { de, daChep, trong } = saoChepDeSangKyMoi(moiNhat.duLieu, moiNhat.phienBan, nguon);
+  const { de, daChep, trong } = saoChepDeSangKyMoi(moiNhat.duLieu, moiNhat.phienBan, nguon, KHOI);
   const { ban } = await luuDe(maMon, kyDich, moiNhat.id, de, 'BAN_NHAP');
   return { ban, daChep: daChep.length, trong: trong.length };
 }

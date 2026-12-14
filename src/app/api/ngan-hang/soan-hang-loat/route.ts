@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const noiDungDu = chuongTrinh ? `${noiDung}\n\n${chuongTrinh}` : noiDung;
     let kq = null;
     for (let lan = 0; lan < 2 && !kq; lan++) {
-      const tl = await goiAITheoViec('SOAN_DE', { heThong: heThongTheoLop(HE_THONG_SOAN_NHIEU_CAU, khoi), noiDung: lan ? `${noiDungDu}\n\nLần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.` : noiDungDu, toiDaToken: 1500 * soCau + 500, timWeb: false });
+      const tl = await goiAITheoViec('SOAN_DE', { giuNguyenNoiDung: true, heThong: heThongTheoLop(HE_THONG_SOAN_NHIEU_CAU, khoi), noiDung: lan ? `${noiDungDu}\n\nLần trước chưa trả đúng khối JSON. Trả lại đúng định dạng.` : noiDungDu, toiDaToken: 1500 * soCau + 500, timWeb: false });
       kq = docNhieuCauAISoan(tl.traLoi);
     }
     if (!kq) return NextResponse.json({ error: 'AI chưa trả về câu hợp lệ. Thầy bấm soạn lại.' }, { status: 422 });
