@@ -874,6 +874,27 @@ export function kiemTraBieuDiemDe(de: Pick<DeKiemTra, 'ma_mon' | 'cau'>, canhBao
   return loi;
 }
 
+function loiKeThua(r: DacTa['dong'][number], c: CauDe, tuan: number | null): string[] {
+  const loi: string[] = [];
+  if (c.cau !== r.cau || JSON.stringify(c.yNho ?? []) !== JSON.stringify(r.yNho ?? []))
+    loi.push('Số câu hoặc thứ tự các ý khác đặc tả. Hãy cập nhật đề từ đặc tả.');
+  if (tuan != null && r.tuan != null && r.tuan > tuan)
+    loi.push(`Bài học ở tuần ${r.tuan}, sau tuần kiểm tra ${tuan}. Kiểm tra lại phạm vi trong đặc tả.`);
+  return loi;
+}
+
+export function nhacRaSoatCau(c: CauDe): string[] {
+  const ds: string[] = [];
+  if (c.hinhThuc === 'TL' && c.dang !== 'VIET' && !c.huongDanCham.trim())
+    ds.push('Đã có điểm câu nhưng chưa có hướng dẫn chấm. Hãy ghi tiêu chí cho điểm.');
+  const chon = c.huongDanCham.trim().match(/^(?:đáp án(?: đúng)?|chọn)\s*[:：]?\s*([A-D])(?=$|[.,)\s])/iu);
+  if (c.dang === 'NLC' && chon && /^[A-D]$/i.test(c.dapAn.trim()) && chon[1].toUpperCase() !== c.dapAn.trim().toUpperCase())
+    ds.push(`Hướng dẫn chấm ghi ${chon[1].toUpperCase()} nhưng đáp án là ${c.dapAn.trim().toUpperCase()}. Hãy kiểm tra lại sau khi đảo phương án.`);
+  if (/(?:^|\n)\s*(?:đáp án(?: đúng)?|hướng dẫn chấm)\s*[:：]/iu.test(c.deBai))
+    ds.push('Đề bài có thể chứa đáp án hoặc hướng dẫn chấm. Hãy xem lại bản dành cho học sinh.');
+  return ds;
+}
+
 /** Kiểm định đề với đặc tả mà nó kế thừa: khớp từng câu, từng điểm, nội dung và đáp án đầy đủ, không trùng câu. */
 export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiemDinhDe = {}): KetQuaKiemDinhDe {
   const phan = dacTaDu.ma_mon === 'TIENG_VIET' ? tuyChon.phan : undefined;
@@ -888,6 +909,9 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
     loi.push(`Đề đang kế thừa đặc tả phiên bản ${de.phien_ban_dac_ta}, đã có phiên bản ${tuyChon.phienBanDacTaMoiNhat} mới hơn. Hãy cập nhật đề theo đặc tả mới.`);
   }
 
+  if (new Set(dacTa.dong.map(r => r.khoa)).size !== dacTa.dong.length) loi.push('Đặc tả có dòng trùng khóa câu. Hãy kiểm tra lại ma trận.');
+  const thieuTuan = dacTa.dong.filter(r => r.tuan == null || dacTa.tuan_kiem_tra == null);
+  if (thieuTuan.length) canhBao.push(`Chưa đủ dữ liệu tuần dạy hoặc tuần kiểm tra để đối chiếu phạm vi của ${thieuTuan.length} câu. Hãy kiểm tra phân phối chương trình.`);
   const theoKhoa = new Map(de.cau.map((c) => [c.khoa, c]));
   if (theoKhoa.size !== de.cau.length) loi.push('Đề có câu bị trùng khóa.');
 
@@ -898,6 +922,8 @@ export function kiemDinhDe(dacTaDu: DacTa, deDu: DeKiemTra, tuyChon: TuyChonKiem
       loi.push(`${t}: có trong đặc tả nhưng chưa có trong đề.`);
       continue;
     }
+    loi.push(...loiKeThua(r, c, dacTa.tuan_kiem_tra).map(x => `${t}: ${x}`));
+    canhBao.push(...nhacRaSoatCau(c).map(x => `${t}: ${x}`));
     if (chuanHoa(c.yccd ?? '') !== chuanHoa(r.yccd ?? '')) loi.push(`${t}: yêu cầu cần đạt không khớp đặc tả.`);
     if (c.muc !== r.muc || c.hinhThuc !== r.hinhThuc || c.dang !== r.dang || lamTron(c.diem) !== lamTron(r.diem)) {
       loi.push(`${t}: mức, hình thức, dạng câu hoặc điểm không khớp đặc tả.`);
@@ -1078,8 +1104,10 @@ export function lechTungCau(dacTa: DacTa, de: DeKiemTra, lop?: number | null): R
       if (c.muc !== r.muc) ds.push(`Mức ${c.muc}, đặc tả ghi Mức ${r.muc}.`);
       if (c.hinhThuc !== r.hinhThuc || c.dang !== r.dang) ds.push('Hình thức hoặc dạng câu khác đặc tả.');
       if (lamTron(c.diem) !== lamTron(r.diem)) ds.push(`${String(c.diem).replace('.', ',')} điểm, đặc tả ghi ${String(r.diem).replace('.', ',')} điểm.`);
+      ds.push(...loiKeThua(r, c, dacTa.tuan_kiem_tra));
       ds.push(...kiemTraDangBai(r.dangBai, c));
     }
+    ds.push(...kiemTraBieuDiemDe({ ma_mon: de.ma_mon, cau: [c] }).map(x => boTen(x, c)));
     ds.push(...kiemDinhMotCau(c, lop).map((x) => boTen(x, c)));
     if (ds.length) kq[c.khoa] = [...new Set(ds)];
   }

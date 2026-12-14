@@ -53,6 +53,7 @@ import {
   xoaKhungKhoiDeBai,
   dungLaiDe,
   kiemDinhDe,
+  nhacRaSoatCau,
   lechTungCau,
   nhanCau,
   taoDeTuDacTa,
@@ -572,14 +573,24 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       cau: nhanCau(c),
       doi: sach[c.khoa]?.doi,
       loiMatrix: lech[c.khoa],
-      chatLuong: chatLuong.filter((cb) => cb.khoa === c.khoa).map((cb) => cb.tomTat),
+      chatLuong: [...nhacRaSoatCau(c), ...chatLuong.filter((cb) => cb.khoa === c.khoa).map((cb) => cb.tomTat)],
       nhanXet: sach[c.khoa]?.loi ? [sach[c.khoa]!.loi!] : sach[c.khoa]?.doi?.nhanXet,
       goiY: sach[c.khoa]?.doi?.goiY,
       canCu: sach[c.khoa]?.trang,
     })));
   })() : null;
   /** Trước khi xuất hoặc gửi duyệt: còn câu cần xem thì hỏi lại thầy, thầy đồng ý mới đi tiếp. */
-  const xacNhanRaSoat = (hanh: string) => !raSoatDe?.coCanXacNhan || window.confirm(`Rà soát đề: ${raSoatDe ? tomTatRaSoat(raSoatDe) : ''}\n\nThầy vẫn muốn ${hanh}?`);
+  const xacNhanRaSoat = (hanh: string) => {
+    if (!de || !dacTaBan) return false;
+    const kq = kiemDinhDe(dacTaBan.duLieu, de, { lop: khoiLamViec, phan: phanKiem, phienBanDacTaMoiNhat: dacTaBan.phienBan ?? undefined });
+    setKetQua(kq);
+    const ds = [...new Set([...kq.loi, ...kq.canhBao])];
+    if (!ds.length && !raSoatDe?.coCanXacNhan) return true;
+    const noiDung = [raSoatDe?.coCanXacNhan && tomTatRaSoat(raSoatDe), ...ds.slice(0, 4),
+      ds.length > 4 && `Còn ${ds.length - 4} mục. Xem kết quả kiểm định để biết chi tiết.`,
+      `Thầy vẫn muốn ${hanh}?`];
+    return window.confirm(noiDung.filter(Boolean).join('\n\n'));
+  };
   const dungCauSach = async (c: CauDe, x: NonNullable<KetQuaSach['soan']>) => {
     const lc = [...x.luaChon]; while (c.dang !== 'NLC' && lc.length < c.luaChon.length) lc.push('');
     const p: Partial<NoiDungCau> = { deBai: x.deBai, luaChon: lc.length ? lc : c.luaChon, dapAn: x.dapAn || c.dapAn, ...(c.hinhThuc === 'TL' && x.huongDanCham ? { huongDanCham: x.huongDanCham } : {}), ...(x.cacDe?.length ? { deLuaChon: x.cacDe } : {}) };
@@ -1454,6 +1465,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                     <div className="flex-1 min-w-60">
                       <div className="font-semibold">Rà soát cả đề trước khi xuất</div>
                       <div>{tomTatRaSoat(raSoatDe)}</div>
+                      {dacTaBan && <div className="text-xs mt-1">Đặc tả đang mở kế thừa ma trận riêng phiên bản {dacTaBan.duLieu.phien_ban_ma_tran_rieng}. Đề dựa trên đặc tả phiên bản {de.phien_ban_dac_ta}. {dacTaBan.duLieu.tuan_kiem_tra == null ? 'Chưa có tuần kiểm tra.' : `Phạm vi đến tuần ${dacTaBan.duLieu.tuan_kiem_tra}.`}</div>}
                     </div>
                     {raSoatDe.chuaDoiChieu > 0 && raSoatDe.chuaDoiChieu < raSoatDe.tong && de.cau.some(c => c.deBai.trim() && !sach[c.khoa]?.doi) && (
                       <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe(de, true)}>

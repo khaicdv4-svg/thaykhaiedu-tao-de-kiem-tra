@@ -330,3 +330,47 @@ it('đảo ba lựa chọn vẫn giữ đáp án và không sinh phương án D'
     expect(c.luaChon['ABC'.indexOf(c.dapAn)]).toBe('Đúng');
   }
 });
+
+describe('Rà soát trước khi gửi duyệt và xuất Word', () => {
+  const tao = () => dienDu(taoDeTuDacTa(dacTa, 1));
+  it('phân biệt thiếu tuần với bài vượt phạm vi', () => {
+    const dt = clone(dacTa);
+    const de = tao();
+    expect(kiemDinhDe(dt, de).canhBao.join()).toContain('Chưa đủ dữ liệu tuần');
+    dt.dong[0].tuan = 19;
+    expect(kiemDinhDe(dt, de).loi.join()).toContain('sau tuần kiểm tra 18');
+    expect(lechTungCau(dt, de)[dt.dong[0].khoa].join()).toContain('tuần 19');
+    dt.dong[0].tuan = 18;
+    expect(kiemDinhDe(dt, de).hopLe).toBe(true);
+  });
+  it('phát hiện trùng khóa trong đặc tả', () => {
+    const dt = clone(dacTa);
+    dt.dong.push(dt.dong[0]);
+    expect(kiemDinhDe(dt, tao()).loi.join()).toContain('trùng khóa');
+  });
+  it.each([{ cau: '99' }, { yNho: ['b', 'a'] }])('kiểm tra nhãn câu và các ý %j', thay => {
+    const de = tao();
+    Object.assign(de.cau[0], thay);
+    expect(kiemDinhDe(dacTa, de).loi.join()).toContain('thứ tự các ý');
+    expect(lechTungCau(dacTa, de)[de.cau[0].khoa].join()).toContain('thứ tự các ý');
+  });
+  it('nhắc giáo viên khi đáp án khác hướng dẫn hoặc lộ trong đề', () => {
+    const de = tao();
+    const c = de.cau.find(x => x.dang === 'NLC')!;
+    c.huongDanCham = 'Chọn A.';
+    c.deBai += '\nĐáp án: B';
+    const kq = kiemDinhDe(dacTa, de);
+    expect(kq.canhBao.join()).toContain('nhưng đáp án là B');
+    expect(kq.canhBao.join()).toContain('bản dành cho học sinh');
+    c.huongDanCham = 'Đáp án đúng: B';
+    expect(kiemDinhDe(dacTa, de).canhBao.join()).not.toContain('nhưng đáp án');
+  });
+  it('đưa lỗi cộng điểm vào đúng câu', () => {
+    const de = tao();
+    const c = de.cau.find(x => x.hinhThuc === 'TL')!;
+    Object.assign(c, { diem: 1, deBai: 'Em hãy nêu.', huongDanCham: 'Nêu đúng ý chính: 0,5 điểm.' });
+    expect(lechTungCau(dacTa, de)[c.khoa].join()).toContain('tổng điểm theo hướng dẫn');
+    c.huongDanCham = '';
+    expect(kiemDinhDe(dacTa, de).canhBao.join()).toContain('chưa có hướng dẫn chấm');
+  });
+});
