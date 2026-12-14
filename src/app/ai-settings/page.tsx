@@ -10,7 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, ListPlus, Loader2, Plug, Save, Trash2, TriangleAlert, Workflow, XCircle } from 'lucide-react';
 import { useAuth } from '@/core/contexts/AuthContext';
 import {
-  choPhepDuPhong, ngayConLai,
+  choPhepDuPhong, ngayConLai, chonModelChoViec,
   DANH_SACH_VIEC,
   MODEL_MAU_APILIT,
   PHAN_VIEC_DE_XUAT,
@@ -23,6 +23,8 @@ import {
   type PhanViec,
   type ViecAI,
 } from '@/core/services/ai/cau-hinh-ai';
+
+import { moTaKhoa, xacNhanLuuKhoa } from '@/core/services/ai/trang-thai-khoa';
 
 const o = 'rounded-lg border border-slate-300 px-3 py-2 text-sm';
 const nutChinh = 'nut-tke text-sm';
@@ -145,10 +147,21 @@ export default function CaiDatAIPage() {
     }
   };
 
+  const trangThai = moTaKhoa(khoaMoi, xoaKhoa);
+  const soan = chonModelChoViec({ models, phanViec }, 'SOAN_DE');
+  const ketQua = soan && thu[soan.id];
+  const dangThu = Object.values(thu).some(t => t.dang);
+  const doiKhoa = (giaTri: string, xoa = false) => {
+    setThongBao(null);
+    setThu({});
+    setKhoaMoi(giaTri);
+    setXoaKhoa(xoa);
+  };
   const loiHienTai = kiemTraCauHinh({ models, phanViec });
 
   const luu = async () => {
     setThongBao(null);
+    if (trangThai.loi || dangThu || dangLuu) return;
     if (loiHienTai.length) {
       setThongBao({ loai: 'loi', text: loiHienTai.join('\n') });
       return;
@@ -162,10 +175,12 @@ export default function CaiDatAIPage() {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
+      const text = xacNhanLuuKhoa(khoaMoi, xoaKhoa, j);
       napVao(j);
+      if (xoaKhoa) setThu({});
       setKhoaMoi('');
       setXoaKhoa(false);
-      setThongBao({ loai: 'ok', text: 'Đã lưu cấu hình AI.' });
+      setThongBao({ loai: 'ok', text });
     } catch (e) {
       setThongBao({ loai: 'loi', text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -199,7 +214,7 @@ export default function CaiDatAIPage() {
       )}
 
       {cauHinh && (
-        <>
+        <fieldset disabled={dangLuu || dangThu} className="min-w-0 space-y-5">
           <Muc so={1} ten="Khóa API (dùng chung cho mọi model)" icon={KeyRound}>
             <p className="text-sm text-slate-600">
               {cauHinh.coKhoa ? (
@@ -215,14 +230,31 @@ export default function CaiDatAIPage() {
                 className={`${o} w-full max-w-md`}
                 placeholder={cauHinh.coKhoa ? 'Dán khóa mới nếu muốn đổi' : 'Dán khóa API'}
                 value={khoaMoi}
-                onChange={(e) => { setKhoaMoi(e.target.value); setXoaKhoa(false); }}
+                aria-label="Khóa API mới" aria-describedby="tinh-trang-khoa"
+                onChange={(e) => doiKhoa(e.target.value)}
               />
-              {cauHinh.coKhoa && (
+              {soan && !xoaKhoa && <button type="button" className={nutPhu} disabled={trangThai.loi || (!khoaMoi && !cauHinh.coKhoa)} onClick={() => kiemTraModel(soan)}>
+                <Plug className="w-4 h-4" /> Kiểm tra với {soan.ten}
+              </button>}
+              <button type="button" className={nutChinh} disabled={!khoaMoi || trangThai.loi || !cauHinh.coBiMatMayChu} onClick={luu}>
+                <Save className="w-4 h-4" /> Lưu khóa và cấu hình
+              </button>
+              {khoaMoi && <button type="button" className={nutPhu} onClick={() => doiKhoa('')}>Hủy nhập</button>}
+              {cauHinh.coKhoa && !khoaMoi && (
                 <label className="flex items-center gap-2 text-sm text-slate-600">
-                  <input type="checkbox" checked={xoaKhoa} onChange={(e) => { setXoaKhoa(e.target.checked); if (e.target.checked) setKhoaMoi(''); }} />
+                  <input type="checkbox" checked={xoaKhoa} onChange={(e) => doiKhoa('', e.target.checked)} />
                   Xóa khóa đang dùng
                 </label>
               )}
+            </div>
+            <div role="status" aria-live="polite" id="tinh-trang-khoa" className="space-y-2 text-sm font-medium">
+              {dangLuu ? <p>Đang lưu trên máy chủ…</p> : <>
+                {trangThai.text && <p className={trangThai.loi ? 'text-red-700' : 'rounded-lg bg-amber-50 p-3 text-amber-900'}>{trangThai.text}</p>}
+                {thongBao && <p className={thongBao.loai === 'ok' ? 'rounded-lg bg-emerald-50 p-3 text-emerald-800' : 'text-red-700'}>{thongBao.text}</p>}
+              </>}
+              {ketQua && <p className={ketQua.dang ? 'text-blue-700' : ketQua.ok ? 'text-emerald-800' : 'text-red-700'}>
+                {ketQua.dang ? 'Đang kiểm tra kết nối…' : ketQua.ok ? `Kết nối thành công với ${soan?.ten}.` : ketQua.text}
+              </p>}
             </div>
           </Muc>
 
@@ -324,14 +356,14 @@ export default function CaiDatAIPage() {
           )}
 
           <div className="flex items-center gap-3">
-            <button type="button" className={nutChinh} disabled={dangLuu} onClick={luu}>
+            <button type="button" className={nutChinh} disabled={dangLuu || trangThai.loi} onClick={luu}>
               {dangLuu ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Lưu cấu hình
             </button>
             {cauHinh.capNhatLuc && (
               <span className="text-xs text-slate-500">Lưu lần cuối: {new Date(cauHinh.capNhatLuc).toLocaleString('vi-VN')}</span>
             )}
           </div>
-        </>
+        </fieldset>
       )}
     </div>
   );
