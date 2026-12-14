@@ -5,7 +5,8 @@ import { MAU_MA_TRAN_CHUNG } from '../src/core/matrix/templates';
 import { cacNhomLuaChon, danhSachCau, taoMaTranRiengRong, type LuaChon } from '../src/core/matrix/matrix-template';
 import { taoDacTa } from '../src/core/dac-ta/dac-ta';
 import { kiemDinhDe, laBaiToanLoiVan, soDongToiThieu, soDongTraLoi, taoDeTuDacTa } from '../src/core/de/de';
-import { dungHoSoDe, dungMaTranDacTa, dungTaiLieuDe, dungTaiLieuTiengViet, gianCoDinh, phanBoChoTrong, uocLuongCaoCau, xepCauTheoSo } from '../src/core/de/xuat-word';
+import { kiemTraWord } from '../src/core/de/kiem-tra-word';
+import { dungBanRieng, dungHoSoDe, dungMaTranDacTa, dungTaiLieuDe, dungTaiLieuTiengViet, gianCoDinh, phanBoChoTrong, uocLuongCaoCau, xepCauTheoSo } from '../src/core/de/xuat-word';
 import { docChuTuDocx, docTepTrongZip } from '../src/core/utils/docx-text';
 
 const mtc = MAU_MA_TRAN_CHUNG.find((m) => m.ma_mon === 'LS_DL')!;
@@ -84,6 +85,43 @@ describe('Xuất Word môn Tiếng Việt', () => {
     baiDocThanhTieng: [1, 2, 3, 4].map((i) => ({ tieuDe: `Bài số ${i}`, noiDung: `${doan(82)} b${i}`, tacGia: 'Tác giả A', nguon: '(Nguồn: sách)', cauHoi: `Câu hỏi bài ${i}?`, traLoi: `Trả lời bài ${i}.` })),
   };
   const ttTv = { tenTruong: 'TRƯỜNG TIỂU HỌC TRẦN VĂN ƠN', tieuDeKy: 'KTĐK CUỐI HKI - NĂM HỌC 2026 - 2027', tenMon: 'TIẾNG VIỆT', thoiGianPhut: 30 };
+  for (const [mau, info] of [[de, tt], [deTv, ttTv]] as const) {
+    for (const ban of ['hocsinh', 'giaovien', 'chung'] as const) {
+      it(`đọc lại tệp ${mau.ma_mon} – ${ban}`, async () => {
+        const doc = ban !== 'chung' ? dungBanRieng(info, mau, ban)
+          : mau === de ? dungTaiLieuDe(info, mau) : dungTaiLieuTiengViet(info, mau);
+        const buf = await Packer.toBuffer(doc);
+        if (process.env.XUAT_RIENG) writeFileSync(`${process.env.XUAT_RIENG}/${mau.ma_mon}-${ban}.docx`, buf);
+        kiemTraWord(buf, mau, ban);
+        const chu = await docChuTuDocx(Uint8Array.from(buf).buffer);
+        if (ban === 'hocsinh') {
+          expect(chu).not.toMatch(/Trả lời bài 1|Đáp án viết ra|Nêu đúng ý|Giáo viên nêu/);
+          expect(chu).toContain(mau === de ? 'Nội dung câu hỏi số 1' : 'Cuộc phiêu lưu');
+        } else {
+          expect(chu).toContain(mau === de ? 'Đáp án viết ra' : 'Trả lời bài 1');
+          expect(() => kiemTraWord(buf, mau, 'hocsinh')).toThrow(/lộ đáp án/);
+        }
+      });
+    }
+  }
+  it('không nhầm lời dẫn chọn đáp án với lời giải', async () => {
+    const mau = structuredClone(de);
+    mau.cau[0].deBai = 'Chọn đáp án đúng: 1/2 + 1/2 bằng bao nhiêu?';
+    kiemTraWord(await Packer.toBuffer(dungBanRieng(tt, mau, 'hocsinh')), mau, 'hocsinh');
+    mau.cau[0].deBai += '\nĐáp án: B';
+    const tep = await Packer.toBuffer(dungBanRieng(tt, mau, 'hocsinh'));
+    expect(() => kiemTraWord(tep, mau, 'hocsinh')).toThrow(/lộ đáp án/);
+  });
+  it('đưa phân số Unicode và LaTeX vào công thức Word', async () => {
+    const mau = structuredClone(de);
+    mau.cau[0].deBai = 'So sánh ½ và \\frac{3}{4}.';
+    const buf = await Packer.toBuffer(dungBanRieng(tt, mau, 'hocsinh'));
+    const xml = new TextDecoder().decode((await docTepTrongZip(Uint8Array.from(buf).buffer, 'word/document.xml'))!);
+    expect(xml.match(/<m:f>/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(xml).not.toContain('frac{3}');
+  });
+  it('từ chối tệp hỏng', () => expect(() => kiemTraWord(new Uint8Array(8), de, 'chung')).toThrow());
+
 
   it.each([1, 2, 3, 4, 5])('Word Tiếng Việt lớp %i ghi đúng phương án và tách phần chấm', async (lop) => {
     const so = lop <= 3 ? 3 : 4;

@@ -2,7 +2,8 @@ import { tenMon as tenMonKT } from '@/core/ho-so-de/mon-ky';
 import { NextRequest, NextResponse } from 'next/server';
 import { Packer } from 'docx';
 import { layDe, layDeTheoId, layDacTaCuaDe } from '@/lib/repositories/ma-tran-dac-ta.repository';
-import { dungHoSoDe, dungMaTranDacTa, dungTaiLieuDe, dungTaiLieuTiengViet, uocLuongDanTrangDe, type ThongTinDe } from '@/core/de/xuat-word';
+import { kiemTraWord } from '@/core/de/kiem-tra-word';
+import { dungBanRieng, dungHoSoDe, dungMaTranDacTa, dungTaiLieuDe, dungTaiLieuTiengViet, uocLuongDanTrangDe, type ThongTinDe } from '@/core/de/xuat-word';
 import { kiemTraBieuDiemDe } from '@/core/de/de';
 import { ghepDauBaiTheoMau } from '@/core/mau-de/ghep-mau';
 import { fileMauDangDung } from '@/lib/repositories/mau-de.repository';
@@ -85,9 +86,13 @@ export async function GET(req: NextRequest) {
         },
       });
     }
-    const tl = mon === 'TIENG_VIET' ? dungTaiLieuTiengViet(tt, de.duLieu) : dungTaiLieuDe(tt, de.duLieu);
-    const kq = await theoMau(new Uint8Array(await Packer.toBuffer(tl)), mon, coMau);
-    const ten = `De-${mon}-${ky}${coLoiDiem ? '-Ban-nhap' : ''}.docx`;
+    const goi = sp.get('goi');
+    const ban = goi === 'hocsinh' || goi === 'giaovien' ? goi : 'chung';
+    const tl = ban !== 'chung' ? dungBanRieng(tt, de.duLieu, ban) : mon === 'TIENG_VIET' ? dungTaiLieuTiengViet(tt, de.duLieu) : dungTaiLieuDe(tt, de.duLieu);
+    const kq = await theoMau(new Uint8Array(await Packer.toBuffer(tl)), mon, coMau && (ban !== 'giaovien' || mon === 'TIENG_VIET'));
+    kiemTraWord(kq.tep, de.duLieu, ban);
+    const nhan = ban === 'hocsinh' ? 'De-HocSinh' : ban === 'giaovien' ? 'DapAn-GiaoVien' : 'De';
+    const ten = `${nhan}-${mon}-${ky}${coLoiDiem ? '-Ban-nhap' : ''}.docx`;
     return new NextResponse(kq.tep as BodyInit, {
       headers: {
         'X-Mau-De': encodeURIComponent(kq.mau),

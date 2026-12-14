@@ -881,7 +881,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     return kq;
   };
 
-  const gui = async (tt: TrangThaiDe, deGui: DeKiemTra | null = de, imLang = false): Promise<boolean> => {
+  const gui = async (tt: TrangThaiDe, deGui: DeKiemTra | null = de, imLang = false, sauLuu?: (id: string) => void): Promise<boolean> => {
     if (!dacTaBan || !deGui) return false;
     if (imLang) setDangTuLuu(true); else setDangGui(true);
     const r = await goiJson<{ ban?: BanDeApi; kiemDinh?: KetQuaKiemDinhDe }>('/api/de-kiem-tra', {
@@ -892,7 +892,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     setDangGui(false);
     setDangTuLuu(false);
     if (!r.ok) { if (imLang) { setLoiTuLuu(true); return false; } setThongBao(r.status === 403 ? `Chưa lưu được: ${r.j.error ?? 'tài khoản này chỉ được xem.'}` : `Chưa lưu được: ${r.j.error}`); return false; }
-    if (r.j.ban) { setTrangThai(r.j.ban.trangThai); setDeId(r.j.ban.id); }
+    if (r.j.ban) { setTrangThai(r.j.ban.trangThai); setDeId(r.j.ban.id); sauLuu?.(r.j.ban.id); }
     if (deRef.current === deGui || tt === 'SAN_SANG_DUYET') setDaSua(false);
     setLoiTuLuu(false);
     if (imLang) return true;
@@ -902,15 +902,22 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     return true;
   };
 
-  /** Hai tệp riêng: đề + hướng dẫn chấm; ma trận + đặc tả. */
-  const xuatWord = async (maTran = false) => {
+
+  const xuatWord = async (goi: 'hocsinh' | 'giaovien' | 'chung' | 'matran') => {
+    const maTran = goi === 'matran';
+    const nhan = { hocsinh: 'De-HocSinh', giaovien: 'DapAn-GiaoVien', chung: 'De', matran: 'MaTran-DacTa' }[goi];
     if (!maTran && !xacNhanRaSoat('xuất Word')) return;
     // Word xuất từ bản đã lưu: đang có thay đổi thì lưu trước, để file đúng với bản đang xem
-    if (daSua && !(await gui('BAN_NHAP'))) return;
+    let idXuat = daSua ? null : deId;
+    if (daSua && !(await gui('BAN_NHAP', de, false, id => { idXuat = id; }))) return;
+    if (!idXuat || deRef.current !== de) {
+      setThongBao('Chưa xác định được bản đề vừa lưu hoặc nội dung đã thay đổi. Hãy lưu và xuất lại.');
+      return;
+    }
     setDangXuat(true);
     try {
       try { localStorage.setItem('tke.truong', truong); localStorage.setItem('tke.namHoc', namHoc); localStorage.setItem('tke.phut', String(phut)); } catch { /* bỏ qua */ }
-      const q = new URLSearchParams({ mon: maMon, ky, ...(deId ? { id: deId } : {}), truong, namHoc, phut: String(phut), ...(maTran ? { goi: 'matran' } : {}) });
+      const q = new URLSearchParams({ mon: maMon, ky, id: idXuat, truong, namHoc, phut: String(phut), goi });
       const r = await fetch(`/api/de-kiem-tra/xuat?${q}`);
       if (!r.ok) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
@@ -920,7 +927,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
         const url = URL.createObjectURL(await r.blob());
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${maTran ? 'MaTran-DacTa' : 'De'}-${maMon}-${ky}${!maTran && laBanNhap ? '-Ban-nhap' : ''}.docx`;
+        a.download = `${nhan}-${maMon}-${ky}${!maTran && laBanNhap ? '-Ban-nhap' : ''}.docx`;
         a.click();
         URL.revokeObjectURL(url);
         const mau = decodeURIComponent(r.headers.get('X-Mau-De') ?? '');
@@ -928,7 +935,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
           : mau.startsWith('loi:') ? ` Chưa dùng được mẫu đề của tổ (${mau.slice(4)}), đầu bài theo khung mặc định.`
           : mau === 'chua-co' ? ' Môn này chưa có mẫu đề của tổ, đầu bài theo khung mặc định.' : '';
         const ghiBanNhap = !maTran && laBanNhap ? ' (Bản nháp: đề còn lỗi biểu điểm, cần sửa trước khi Gửi duyệt.)' : '';
-        setThongBao(maTran ? 'Đã xuất tệp ma trận và bản đặc tả.' : `Đã xuất tệp Word (đề và hướng dẫn chấm) đúng bản đang xem.${ghiBanNhap}${ghiMau}`);
+        setThongBao(maTran ? 'Đã xuất tệp ma trận và bản đặc tả.' : `Đã xuất ${goi === 'hocsinh' ? 'đề học sinh' : goi === 'giaovien' ? 'đáp án và hướng dẫn chấm' : 'đề kèm hướng dẫn chấm'}. ${ghiBanNhap}${ghiMau}`);
       }
     } catch {
       setThongBao('Chưa xuất được: không kết nối được hệ thống.');
@@ -1569,10 +1576,16 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
               </label>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={nutPhu} disabled={dangXuat || dangGui} onClick={() => void xuatWord(false)}>
+              <button type="button" className={nutChinh} disabled={dangXuat || dangGui} onClick={() => void xuatWord('hocsinh')}>
+                <Download className="w-4 h-4" /> Đề học sinh (.docx)
+              </button>
+              <button type="button" className={nutPhu} disabled={dangXuat || dangGui} onClick={() => void xuatWord('giaovien')}>
+                <Download className="w-4 h-4" /> Đáp án giáo viên (.docx)
+              </button>
+              <button type="button" className={nutPhu} disabled={dangXuat || dangGui} onClick={() => void xuatWord('chung')}>
                 {dangXuat ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Xuất Word (đề + hướng dẫn chấm)
               </button>
-              <button type="button" className={nutPhu} disabled={dangXuat || dangGui} onClick={() => void xuatWord(true)}>
+              <button type="button" className={nutPhu} disabled={dangXuat || dangGui} onClick={() => void xuatWord('matran')}>
                 <Download className="w-4 h-4" /> Xuất Word (ma trận + đặc tả)
               </button>
               {!GHI_CHU_KHOA[trangThai] && (

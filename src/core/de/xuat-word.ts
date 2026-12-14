@@ -39,7 +39,7 @@ import {
 import { TEN_KIEU_HINH } from '@/core/dac-ta/dac-ta';
 import { nhanLuaChonTheoLop, NHAN_LUA_CHON, chiSoHinhChuaGan, chuCaiDapAnTN, dapAnHienThi, gomNhomTracNghiem, laBaiToanLoiVan, laDienChoCham, laPhanCauTach, moRongChoCham, nhanCau, soDongToiThieu, soDongTraLoi, tachDeBaiTheoKhung, tachYTrongDeBai, type CauDe, type DeKiemTra } from '@/core/de/de';
 import type { DacTa } from '@/core/dac-ta/dac-ta';
-import { tachPhanSo } from '@/core/de/phan-so';
+import { chuanHoaPhanSo, tachPhanSo } from '@/core/de/phan-so';
 
 export interface ThongTinDe {
   tenTruong: string;
@@ -85,7 +85,7 @@ type Run = Manh | Manh[];
 const trChu = (text: string, o: { bold?: boolean; italics?: boolean; size?: number } = {}) => new TextRun({ text, font: FONT, size: o.size ?? CO, bold: o.bold, italics: o.italics });
 /** Đoạn chữ; phân số dạng a/b được dựng thành công thức Word (tử trên, mẫu dưới). Không có phân số thì chỉ là một đoạn chữ. */
 const tr = (text: string, o: { bold?: boolean; italics?: boolean; size?: number } = {}): Run => {
-  const manh = tachPhanSo(text);
+  const manh = tachPhanSo(chuanHoaPhanSo(text));
   if (!manh.some((m) => m.loai === 'ps')) return trChu(text, o);
   return manh.map((m): Manh => m.loai === 'chu'
     ? trChu(m.chu, o)
@@ -252,6 +252,7 @@ function hinhCau(hinh: NonNullable<CauDe['hinh']>, caoToiDa = ANH_CAO, dan = DAN
       const tile = Math.min(1, toiDaPx / h.rong, caoToiDa / h.cao);
       const ps: Paragraph[] = [new Paragraph({
         alignment: AlignmentType.CENTER,
+        keepNext: !!h.chuThich.trim(),
         spacing: { before: 40, after: 20 },
         children: [new ImageRun({ type: m[1] === 'png' ? 'png' : 'jpg', data: Buffer.from(m[2], 'base64'), transformation: { width: Math.max(1, Math.round(h.rong * tile)), height: Math.max(1, Math.round(h.cao * tile)) } })],
       })];
@@ -308,6 +309,7 @@ function bangChuHinhPhai(trai: Paragraph[], h: NonNullable<CauDe['hinh']>[number
   const tile = Math.min(1, Math.floor((phai - 160) / 15) / h.rong, caoToiDa / h.cao);
   const ps: Paragraph[] = [new Paragraph({
     alignment: AlignmentType.CENTER,
+    keepNext: !!h.chuThich.trim(),
     spacing: { before: 40, after: 20 },
     children: [new ImageRun({ type: m[1] === 'png' ? 'png' : 'jpg', data: Buffer.from(m[2], 'base64'), transformation: { width: Math.max(1, Math.round(h.rong * tile)), height: Math.max(1, Math.round(h.cao * tile)) } })],
   })];
@@ -553,7 +555,8 @@ export interface KetQuaDanTrangUocLuong {
 /** Ước lượng số trang phần học sinh và các câu bị tràn sang trang vượt giới hạn (nếu có). */
 export function uocLuongDanTrangDe(deGoc: DeKiemTra): KetQuaDanTrangUocLuong {
   const xep = xepCauTheoSo(deGoc.cau);
-  const cauTN = xep.filter((c) => c.hinhThuc === 'TN');
+  const nhomTN = gomNhomTracNghiem(xep.filter((c) => c.hinhThuc === 'TN'));
+  const cauTN = nhomTN.flatMap(g => g.cau);
   const cauTL = xep.filter((c) => c.hinhThuc === 'TL');
   const cauSapXep = [...cauTN, ...cauTL];
   const diemTN = Math.round(cauTN.reduce((s, c) => s + c.diem, 0) * 100) / 100;
@@ -561,7 +564,7 @@ export function uocLuongDanTrangDe(deGoc: DeKiemTra): KetQuaDanTrangUocLuong {
   const cacDoanPhan: string[] = [];
   if (cauTN.length) {
     cacDoanPhan.push(`PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`);
-    cacDoanPhan.push('Khoanh vào chữ đặt trước câu trả lời đúng.');
+    for (const g of nhomTN) cacDoanPhan.push(g.loiDan);
   }
   if (cauTL.length) {
     cacDoanPhan.push(`PHẦN II. TỰ LUẬN (${fmtDiem(diemTL)} điểm)`);
@@ -569,6 +572,7 @@ export function uocLuongDanTrangDe(deGoc: DeKiemTra): KetQuaDanTrangUocLuong {
   const caoDau = CAO_DAU_DE + uocLuongCaoDoan(cacDoanPhan);
   const cho = phanBoChoTrong(cauSapXep, deGoc.ma_mon, caoDau);
   const khoi = cauSapXep.map((c, i) => khoiCuaCau(c, deGoc.ma_mon, cho[i].dongThem, cho[i].anhCao, cho[i].dan, cho[i].tnGon));
+  khoi.forEach((ds, i) => { ds[0] += cho[i].cachTruoc; });
   const cuoi = khoi[khoi.length - 1];
   if (cuoi) cuoi[cuoi.length - 1] += CAO_HET_DE;
   const { trang } = xepTrang(khoi, caoDau, 0);
@@ -649,7 +653,8 @@ export function phanBoChoTrong(cau: CauDe[], maMon = '', caoDauTrang = CAO_DAU_D
   // trang toàn trắc nghiệm thì giãn đều khoảng cách giữa các câu. Luôn chừa cuối trang vì chiều cao chỉ là ước lượng.
   trang.forEach((ds, k) => {
     const cuoi = k === trang.length - 1 ? CAO_HET_DE : 0;
-    let trong = CAO_TRANG - cuoi - daDung[k] - CHUA_CUOI_TRANG;
+    // Đề hai trang cần chừa chỗ cho sai số xuống dòng và dấu hết đề khi in.
+    let trong = CAO_TRANG - cuoi - daDung[k] - CHUA_CUOI_TRANG - (gioiHan === 2 ? 1000 : 0);
     if (trong <= 0) return;
     const viet = ds.filter((i) => caoMotDongThem(cau[i], maMon) > 0);
     for (let vong = 0; vong < 2 && viet.length; vong++) {
@@ -821,7 +826,7 @@ function chuKyCuoiDe(): Table {
         children: [
           o2([doan([tr('DUYỆT CỦA BAN GIÁM HIỆU', { bold: true })], { align: AlignmentType.CENTER })], trai),
           o2([
-            doan([tr('……, ngày … tháng … năm 2026', { italics: true })], { align: AlignmentType.CENTER }),
+            doan([tr('……, ngày … tháng … năm ……', { italics: true })], { align: AlignmentType.CENTER }),
             doan([tr('GIÁO VIÊN RA ĐỀ', { bold: true })], { align: AlignmentType.CENTER }),
           ], phai),
         ],
@@ -845,12 +850,28 @@ function huongDanCham(t: ThongTinDe, de: DeKiemTra): (Table | Paragraph)[] {
   if (cauTN.length) {
     kq.push(doan([tr(`PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`, { bold: true })], { truoc: 60, giuDong: true }));
     kq.push(doan(
-      bangDiemTN
+      cauTN.some(c => c.dang && c.dang !== 'NLC')
+        ? 'Đối chiếu đáp án và điểm của từng câu trong bảng dưới đây.'
+        : bangDiemTN
         ? `Mỗi câu khoanh đúng được ${fmtDiem(cacMucDiemTN[0])} điểm. Khoanh từ hai chữ trở lên trong một câu: không cho điểm câu đó.`
         : 'Điểm từng câu trắc nghiệm ghi theo bảng dưới đây. Khoanh từ hai chữ trở lên trong một câu: không cho điểm câu đó.',
       { sau: 60, giuDong: true },
     ));
-    kq.push(bangDapAnTN(cauTN, !bangDiemTN));
+    // Giữ đủ chiều rộng cho các đáp án nhiều ý, không dồn toàn bộ đề vào một hàng.
+    for (let i = 0; i < cauTN.length;) {
+      let j = i;
+      let daDung = 0;
+      while (j < cauTN.length) {
+        const c = cauTN[j];
+        const rong = chuCaiDapAnTN(c) ? 1 : Math.min(10, Math.ceil(dapAnHienThi(c).length / 5) || 1);
+        if (daDung + rong > 10) break;
+        daDung += rong;
+        j++;
+      }
+      if (i) kq.push(doan('', { dong: 80, giuDong: true }));
+      kq.push(bangDapAnTN(cauTN.slice(i, j), !bangDiemTN || cauTN.some(c => c.dang && c.dang !== 'NLC')));
+      i = j;
+    }
   }
   if (cauTL.length) {
     kq.push(doan([tr(`PHẦN II. TỰ LUẬN (${fmtDiem(diemTL)} điểm)`, { bold: true })], { truoc: 100, giuDong: true }));
@@ -944,7 +965,7 @@ export function doiChieuNoiDungXuatWord(de: Pick<DeKiemTra, 'cau'>, xml: string)
     const tieuDeTN = `PHẦN I. TRẮC NGHIỆM (${fmtDiem(diemTN)} điểm)`;
     if (!chu.includes(tieuDeTN)) loi.push(`Bản Word thiếu hoặc sai tổng điểm phần trắc nghiệm: cần "${tieuDeTN}".`);
     const muc = [...new Set(cauTN.map((c) => Math.round(c.diem * 100) / 100))];
-    if (muc.length === 1) {
+    if (muc.length === 1 && !cauTN.some(c => c.dang && c.dang !== 'NLC')) {
       const dongDung = `Mỗi câu khoanh đúng được ${fmtDiem(muc[0])} điểm`;
       if (!chu.includes(dongDung)) loi.push(`Bản Word sai lời hướng dẫn điểm trắc nghiệm: cần "${dongDung}".`);
     } else if (/Mỗi câu khoanh đúng được/i.test(chu)) {
@@ -1157,6 +1178,20 @@ export function cacPhanTiengViet(t: ThongTinDe, deGoc: DeKiemTra): ISectionOptio
 
   const phan = (children: (Paragraph | Table)[]): ISectionOptions => ({ properties: trang, children });
   return [phan(toCauHoi), phan(toBaiDoc), phan(toViet), phan(phieuGV), phan(toBonBai), phan(hdc)];
+}
+
+/** Phân tách trước khi đóng gói để không đưa các phần ẩn của giáo viên vào bản học sinh. */
+export function dungBanRieng(t: ThongTinDe, de: DeKiemTra, ban: 'hocsinh' | 'giaovien'): Document {
+  const hs = ban === 'hocsinh';
+  let sections: ISectionOptions[];
+  if (de.ma_mon === 'TIENG_VIET') {
+    const [cauHoi, baiDoc, viet, phieuGV, docTieng, cham] = cacPhanTiengViet(t, de);
+    sections = hs ? [cauHoi, baiDoc, viet, docTieng] : [phieuGV, cham];
+  } else {
+    const [cauHoi, cham] = cacPhanDe(t, de);
+    sections = [hs ? cauHoi : cham];
+  }
+  return new Document({ ...TAI_LIEU, title: `${hs ? 'Đề học sinh' : 'Hướng dẫn chấm'} – ${t.tenMon}`, sections });
 }
 
 export function dungTaiLieuTiengViet(t: ThongTinDe, deGoc: DeKiemTra): Document {
