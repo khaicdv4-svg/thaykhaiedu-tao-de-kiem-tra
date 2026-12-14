@@ -535,13 +535,14 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     const k = ketQuaSach[c.khoa];
     if (k && (!k.dau || k.dau === dauCau(c, de))) sach[c.khoa] = k;
   }
-  const doiChieuSach = async (c: CauDe, ban = de, guiHinh = false): Promise<NonNullable<KetQuaSach['doi']> | null> => {
+  const [giaiDocLap, setGiaiDocLap] = useState(false);
+  const doiChieuSach = async (c: CauDe, ban = de, guiHinh = false, docLap = false): Promise<NonNullable<KetQuaSach['doi']> | null> => {
     const dau = dauCau(c, ban);
     const yeuCau: KetQuaSach = { dang: 'doi', dau };
     setSach((g) => ({ ...g, [c.khoa]: yeuCau }));
     const nhan = (kq: KetQuaSach) => setSach((g) => g[c.khoa] === yeuCau ? { ...g, [c.khoa]: { ...kq, dau } } : g);
     const r = await goiCoPhi<{ nguon?: string[]; ketQua?: NonNullable<KetQuaSach['doi']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/doi-chieu-sach', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), cau: { coHinh: !!c.hinh?.length || !!c.yeuCauHinh, anh: guiHinh ? c.hinh?.map(h => h.anh) : undefined, deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham }, ...((laCauDocHieu(c) || dongDacTaCua(c).phanTV === 'docHieu') && ban?.tiengViet?.baiDocHieu?.noiDung?.trim() ? { baiDoc: ban.tiengViet.baiDocHieu } : {}) }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ giaiDocLap: docLap, mon: maMon, ky, dong: dongDacTaCua(c), cau: { coHinh: !!c.hinh?.length || !!c.yeuCauHinh, anh: guiHinh ? c.hinh?.map(h => h.anh) : undefined, deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham }, ...((laCauDocHieu(c) || dongDacTaCua(c).phanTV === 'docHieu') && ban?.tiengViet?.baiDocHieu?.noiDung?.trim() ? { baiDoc: ban.tiengViet.baiDocHieu } : {}) }),
     });
     if (!r.ok || !r.j.ketQua) { nhan({ loi: r.j.error ?? 'AI chưa đối chiếu được.', thieu: r.j.thieu }); return null; }
     nhan({ doi: r.j.ketQua, thieu: r.j.thieu, trang: [...(r.j.nguon ?? []), r.j.nguon?.includes('SGK') ? moTaTrang(r.j.khoang, undefined) : null].filter(Boolean).join(' · ') });
@@ -550,14 +551,14 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
   // Rà soát cả đề trước khi xuất: đối chiếu SGK mọi câu (3 câu một lượt), gom với lỗi ma trận và cảnh báo chất lượng
   const [raSoatDang, setRaSoatDang] = useState<{ xong: number; tong: number } | null>(null);
   const NHAN_MUC_RA_SOAT: Record<string, string> = { CAN_SUA: 'cần sửa', CAN_XEM: 'cần xem lại', CHUA_DOI_CHIEU: 'chưa đối chiếu', CHUA_DU_CAN_CU: 'chưa đủ căn cứ' };
-  const raSoatCaDe = async (deDung: DeKiemTra | null = de, chiCauMoi = false) => {
+  const raSoatCaDe = async (deDung: DeKiemTra | null = de, chiCauMoi = false, docLap = false) => {
     if (!deDung) return;
     const cauCanDoi = deDung.cau.filter((c) => c.deBai.trim() && (!chiCauMoi || !sach[c.khoa]?.doi));
     setRaSoatDang({ xong: 0, tong: cauCanDoi.length });
     try {
       for (let i = 0; i < cauCanDoi.length; i += 3) {
         await Promise.all(cauCanDoi.slice(i, i + 3).map(async (c) => {
-          await doiChieuSach(c, deDung);
+          await doiChieuSach(c, deDung, false, docLap);
           setRaSoatDang((s) => (s ? { ...s, xong: s.xong + 1 } : s));
         }));
       }
@@ -1389,6 +1390,10 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                               {sach[c.khoa]?.dang === 'doi' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />} Phản biện câu hỏi
                             </button>
                           )}
+                          {c.deBai.trim() && c.dang !== 'NLC' && c.dang !== 'DS' && (
+                            <button type="button" className={nutPhu} disabled={!!sach[c.khoa]?.dang}
+                              onClick={() => void doiChieuSach(c, de, false, true)}>Giải độc lập, ẩn đáp án</button>
+                          )}
                           {c.deBai.trim() && !!c.hinh?.length && c.hinh.every(h => h.anh) && (
                             <button type="button" className={nutPhu} disabled={!!sach[c.khoa]?.dang}
                               title="Gửi kèm hình của câu này đến mô hình AI đã cấu hình"
@@ -1416,7 +1421,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                         {sach[c.khoa]?.doi && (() => {
                           const d = sach[c.khoa]!.doi!;
                           const nhan = (v: string) => (v === 'co' ? 'Có' : v === 'khong' ? 'Không' : 'Chưa đủ căn cứ');
-                          const hang: [string, string, boolean][] = [['Đúng YCCĐ, đã học đến tuần kiểm tra', d.trongPhamVi, true], ['Đúng kiến thức sách (hoặc bài đọc)', d.khopSach, true], ['Đáp án, hướng dẫn chấm đúng', d.dapAnDung, true], ['Chép nguyên bài tập trong sách', d.chepNguyenSach, false]];
+                          const hang: [string, string, boolean][] = [['Đúng YCCĐ, đã học đến tuần kiểm tra', d.trongPhamVi, true], ['Đúng kiến thức sách (hoặc bài đọc)', d.khopSach, true], [c.dang === 'NLC' || c.dang === 'DS' ? 'Đáp án khớp kết quả AI tự giải' : 'Đáp án, hướng dẫn chấm đúng', d.dapAnDung, true], ['Chép nguyên bài tập trong sách', d.chepNguyenSach, false]];
                           return (
                             <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 space-y-2">
                               <div className="text-xs font-semibold text-sky-900">Kết quả đối chiếu (AI chỉ gợi ý, thầy quyết định)</div>
@@ -1474,12 +1479,16 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                       <div>{tomTatRaSoat(raSoatDe)}</div>
                       {dacTaBan && <div className="text-xs mt-1">Đặc tả đang mở kế thừa ma trận riêng phiên bản {dacTaBan.duLieu.phien_ban_ma_tran_rieng}. Đề dựa trên đặc tả phiên bản {de.phien_ban_dac_ta}. {dacTaBan.duLieu.tuan_kiem_tra == null ? 'Chưa có tuần kiểm tra.' : `Phạm vi đến tuần ${dacTaBan.duLieu.tuan_kiem_tra}.`}</div>}
                     </div>
+                    <label className="flex items-start gap-2 text-xs max-w-xs">
+                      <input type="checkbox" checked={giaiDocLap} disabled={!!raSoatDang} onChange={e => setGiaiDocLap(e.target.checked)} />
+                      <span>Ẩn đáp án cả với tự luận và các dạng khác khi phản biện cả đề. Thầy cô tự đối chiếu bài giải. Câu nhiều lựa chọn và đúng – sai luôn ẩn đáp án.</span>
+                    </label>
                     {raSoatDe.chuaDoiChieu > 0 && raSoatDe.chuaDoiChieu < raSoatDe.tong && de.cau.some(c => c.deBai.trim() && !sach[c.khoa]?.doi) && (
-                      <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe(de, true)}>
+                      <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe(de, true, giaiDocLap)}>
                         Chỉ kiểm tra câu chưa đối chiếu
                       </button>
                     )}
-                    <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe(de)}>
+                    <button type="button" className={nutPhu} disabled={!!raSoatDang || dangXuat} onClick={() => void raSoatCaDe(de, false, giaiDocLap)}>
                       {raSoatDang ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                       {raSoatDang ? `Đang đối chiếu ${raSoatDang.xong}/${raSoatDang.tong} câu` : raSoatDe.chuaDoiChieu === raSoatDe.tong ? 'Phản biện cả đề' : 'Đối chiếu lại cả đề'}
                     </button>

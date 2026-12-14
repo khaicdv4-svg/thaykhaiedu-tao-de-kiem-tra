@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const luotAI: LuotAI[] = [];
   const han = Date.now() + 110000;
   try {
-    const b = (await req.json()) as { mon?: string; ky?: string; dong?: Dong; cau?: Cau; baiDoc?: BaiDoc };
+    const b = (await req.json()) as { giaiDocLap?: boolean; mon?: string; ky?: string; dong?: Dong; cau?: Cau; baiDoc?: BaiDoc };
     const d = b.dong;
     const c = b.cau;
     if (!b.mon || !TEN_MON[b.mon] || !d || !c) return NextResponse.json({ error: 'Thiếu môn, dòng đặc tả hoặc câu.' }, { status: 400 });
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     const baiDoc = laDocHieu && b.baiDoc?.noiDung?.trim() ? b.baiDoc : null;
     if (laDocHieu && !baiDoc) return NextResponse.json({ error: 'Đề chưa có bài đọc hiểu nên chưa đối chiếu được câu đọc hiểu.' }, { status: 422 });
 
-    const ngu = baiDoc
+    const sach = baiDoc
       ? { sgk: '', sgv: '', khoang: null, trangSgkCoChu: [] as number[], thieu: [] as string[] }
       : await nguCanhChoCau(b.mon, khoi, { baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', tuan: typeof d.tuan === 'number' ? d.tuan : null });
     const ct = baiDoc ? null : await canCuChuongTrinhDe(b.mon, khoi, b.ky ?? null, d.tuanKiemTra);
@@ -46,6 +46,11 @@ export async function POST(req: NextRequest) {
     const moc = tuanBai.length ? `Bài trùng tên trong PPCT ở tuần ${tuanBai.join(', ')}` : '';
     const chuongTrinh = [ct?.noiDung, moc].filter(Boolean).join('\n');
     const nlc = d.dang === 'NLC';
+    const ds = d.dang === 'DS';
+    const giaiMo = !nlc && !ds && b.giaiDocLap === true;
+    const anDapAn = nlc || ds || giaiMo;
+    // Sách giáo viên có thể chứa lời giải mẫu của chính câu đang kiểm tra.
+    const ngu = anDapAn ? { ...sach, sgv: '' } : sach;
     const anh: NonNullable<YeuCauAI['anh']> = [];
     if (c.anh !== undefined) {
       if (!Array.isArray(c.anh) || c.anh.length > TOI_DA_HINH_MOT_CAU) return NextResponse.json({ error: 'Danh sách hình không hợp lệ.' }, { status: 400 });
@@ -58,17 +63,17 @@ export async function POST(req: NextRequest) {
     }
     const coHinh = !!c.coHinh || anh.length > 0 || /\[Hình \d+\]/i.test(c.deBai);
     // Thiếu trang sách nhưng có phạm vi chương trình: vẫn đối chiếu được phạm vi và đáp án
-    if (!baiDoc && !ngu.sgk.trim() && !ngu.sgv.trim() && !ct?.coPpct) {
+    if (!baiDoc && !ngu.sgk.trim() && !sach.sgv.trim() && !ct?.coPpct) {
       return NextResponse.json({ error: `Chưa có trang sách hay phân phối chương trình làm căn cứ để đối chiếu. ${ngu.thieu.filter((x) => !/không bắt buộc/.test(x)).join(' ')}`, thieu: ngu.thieu }, { status: 422 });
     }
 
     const noiDung = loiNhacDoiChieu({
       tenMon: TEN_MON[b.mon], dang: d.dang ?? null, hinhThuc: d.hinhThuc ?? 'TL', muc: d.muc ?? 1, diem: d.diem ?? 0.5, yccd: d.yccd ?? '', baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '',
       maMon: b.mon, ky: b.ky ?? null, tuan: typeof d.tuan === 'number' ? d.tuan : null, khoi, cau: typeof d.cau === 'string' ? d.cau.slice(0, 10) : null, phanTV: d.phanTV ?? null,
-      deBai: c.deBai.slice(0, 2500), luaChon: (c.luaChon ?? []).slice(0, 6).map((x) => String(x).slice(0, 300)), dapAn: nlc ? '' : (c.dapAn ?? '').slice(0, 300), huongDanCham: nlc ? '' : (c.huongDanCham ?? '').slice(0, 1500),
+      deBai: c.deBai.slice(0, 2500), luaChon: (c.luaChon ?? []).slice(0, 6).map((x) => String(x).slice(0, 300)), dapAn: anDapAn ? '' : (c.dapAn ?? '').slice(0, 300), huongDanCham: anDapAn ? '' : (c.huongDanCham ?? '').slice(0, 1500),
     }, ngu, { chuongTrinh, baiDoc });
 
-    const heThong = chiDanPhanBien(baiDoc ? HE_THONG_DOI_CHIEU_DOC_HIEU : HE_THONG_DOI_CHIEU_SACH, nlc, coHinh, anh.length > 0);
+    const heThong = chiDanPhanBien(baiDoc ? HE_THONG_DOI_CHIEU_DOC_HIEU : HE_THONG_DOI_CHIEU_SACH, nlc, coHinh, anh.length > 0, ds, giaiMo);
     let kq = null;
     for (let lan = 0; lan < 2 && !kq; lan++) {
       const con = han - Date.now();
@@ -82,9 +87,9 @@ export async function POST(req: NextRequest) {
     const ketQua = phanBien(kq, {
       yccd: d.yccd, muc: d.muc, tuan: d.tuan, den: ct?.tuanDen ?? d.tuanKiemTra ?? 35,
       docHieu: !!baiDoc, coPpct: !!ct?.coPpct, coHinh, daGuiHinh: anh.length > 0,
-      nlc, dapAn: c.dapAn, soLuaChon: c.luaChon?.length ?? 0,
+      nlc, ds, giaiMo, dapAn: c.dapAn, soLuaChon: c.luaChon?.length ?? 0,
       biCat: c.deBai.length > 2500 || (c.luaChon?.length ?? 0) > 6 || !!c.luaChon?.some(v => v.length > 300)
-        || (baiDoc?.noiDung?.length ?? 0) > 6000 || (!nlc && ((c.dapAn?.length ?? 0) > 300 || (c.huongDanCham?.length ?? 0) > 1500)),
+        || (baiDoc?.noiDung?.length ?? 0) > 6000 || (!anDapAn && ((c.dapAn?.length ?? 0) > 300 || (c.huongDanCham?.length ?? 0) > 1500)),
     });
     if (ct && tuanBai.length && tuanBai.every(t => t > ct.tuanDen)) {
       ketQua.trongPhamVi = 'khong';
@@ -93,6 +98,7 @@ export async function POST(req: NextRequest) {
       ketQua.canXem.push(`Đặc tả ghi tuần ${d.tuan}. ${moc}.`);
     }
     const nguon = [
+      anDapAn ? 'Giải độc lập (ẩn đáp án, hướng dẫn chấm và SGV)' : 'Đối chiếu kèm đáp án',
       moc,
       baiDoc ? 'Bài đọc của đề' : '',
       ct?.coPpct ? `PPCT đến tuần ${ct.tuanDen}` : '',

@@ -14,7 +14,7 @@ vi.mock('@/lib/repositories/bo-nao.repository', () => ({ docBoNaoNeuCo: async ()
 vi.mock('@/lib/khoi-lam-viec.server', () => ({ layKhoiLamViec: async () => 4 }));
 
 const dat = { trongPhamVi: 'co', khopSach: 'co', dapAnDung: 'co', chepNguyenSach: 'khong',
-  dapAnTuGiai: 'B', minhChung: '12 + 9 = 21', mucThucTe: 1, lyDoMuc: 'Áp dụng trực tiếp phép cộng.', ngonNguDat: 'co' };
+  tungY: 'SĐSS', roNghia: 'co', dapAnTuGiai: 'B', minhChung: '12 + 9 = 21', mucThucTe: 1, lyDoMuc: 'Áp dụng trực tiếp phép cộng.', ngonNguDat: 'co' };
 const dong = { dang: 'NLC', hinhThuc: 'TN', muc: 1, tuan: 2, tuanKiemTra: 9, yccd: 'Thực hiện phép cộng.' };
 const cau = { deBai: '12 + 9 bằng bao nhiêu?', luaChon: ['20', '21', '22', '23'], dapAn: 'B', huongDanCham: 'Mã chấm bí mật' };
 const goi = async (sua = {}) => {
@@ -123,4 +123,55 @@ it('tên bài khớp chính xác nhưng chỉ học sau tuần kiểm tra', asyn
 it('không suy đoán mốc tuần khi chỉ trùng một phần tên bài', async () => {
   const r = await goi({ dong: { ...dong, baiHoc: 'Phép cộng và phép trừ', tuan: 5 } });
   expect(r.nguon.join()).not.toContain('trùng tên');
+});
+
+describe('Giải độc lập và kiểm tra từng lựa chọn', () => {
+  it.each([['ĐĐSS', 'nhiều đáp án'], ['SSSS', 'không có phương án']])('cảnh báo %s', async (tungY, lyDo) => {
+    tra({ tungY });
+    const r = await goi();
+    expect(r.muc).toBe('CAN_XEM');
+    expect(r.ketQua.canXem.join()).toContain(lyDo);
+    expect(r.ketQua.dapAnDung).toBe('khong_du_can_cu');
+    expect(r.ketQua.goiY).toBeTruthy();
+  });
+  it.each(['ĐSSS','SĐ?S','SĐS','',null])('không xác nhận khi AI thiếu hoặc mâu thuẫn %s', async tungY => {
+    tra({ tungY });
+    expect((await goi()).muc).toBe('CHUA_DU_CAN_CU');
+  });
+  it('xét đủ ba lựa chọn', async () => {
+    tra({ tungY: 'SĐS' });
+    expect((await goi({ cau: { ...cau, luaChon: cau.luaChon.slice(0,3) } })).muc).toBe('DAT');
+  });
+  it('không xác nhận câu mơ hồ', async () => {
+    tra({ roNghia: 'khong' });
+    const r = await goi();
+    expect(r.muc).toBe('CAN_XEM');
+    expect(r.ketQua.dapAnDung).toBe('khong_du_can_cu');
+  });
+  it('ẩn đáp án đúng sai và báo chính xác ý lệch', async () => {
+    const r = await goi({ dong: { ...dong, dang: 'DS' }, cau: { ...cau, dapAn: 'SĐĐS' } });
+    expect(mock.goi.mock.calls[0][1].noiDung).not.toMatch(/SĐĐS|Mã chấm bí mật/);
+    expect(r.ketQua.canXem.join()).toContain('ý số 3');
+    expect(r.muc).toBe('CAN_SUA');
+    expect(mock.goi).toHaveBeenCalledTimes(1);
+  });
+  it('nhận đáp án đúng sai viết bằng chữ', async () => {
+    expect((await goi({ dong: { ...dong, dang: 'DS' }, cau: { ...cau, dapAn: 'Sai, Đúng, Sai, Sai' } })).muc).toBe('DAT');
+  });
+  it('tự luận độc lập không gửi đáp án, không đánh dấu đúng thay giáo viên', async () => {
+    const r = await goi({ giaiDocLap: true, dong: { ...dong, dang: null, hinhThuc: 'TL' }, cau: { ...cau, dapAn: 'Đáp án ẩn' } });
+    expect(mock.goi.mock.calls[0][1].noiDung).not.toMatch(/Đáp án ẩn|Mã chấm bí mật/);
+    expect(r.ketQua.nhanXet.join()).toContain('12 + 9 = 21');
+    expect(r.muc).toBe('CHUA_DU_CAN_CU');
+  });
+});
+
+it('loại lời giải trong SGV khỏi lượt độc lập và ghi nguồn đúng', async () => {
+  mock.sach.mockResolvedValue({ sgk: 'Phép cộng', sgv: 'Lời giải riêng trong SGV', thieu: [], trangSgkCoChu: [5] });
+  const r = await goi();
+  expect(mock.goi.mock.calls[0][1].noiDung).not.toContain('Lời giải riêng trong SGV');
+  expect(r.nguon).not.toContain('SGV');
+  expect(r.ketQua.nhanXet.join()).toContain('B – phù hợp');
+  await goi({ dong: { ...dong, dang: null, hinhThuc: 'TL' } });
+  expect(mock.goi.mock.calls[1][1].noiDung).toContain('Lời giải riêng trong SGV');
 });
