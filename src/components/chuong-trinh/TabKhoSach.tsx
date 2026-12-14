@@ -8,6 +8,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Loader2, ScanText, Trash2, Upload } from 'lucide-react';
+import { trangCanDoc } from '@/core/chuong-trinh/sach';
 import { DANH_SACH_MON, TEN_MON } from '@/core/chuong-trinh/mon';
 import { moPdfDocChu, type PdfDocChu } from '@/core/utils/doc-tep';
 import { moPdfLamAnh, type PdfAnh } from '@/core/utils/pdf-anh';
@@ -18,7 +19,7 @@ const nutChinh = 'nut-tke text-sm';
 const nutPhu = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 const TOI_DA_TRANG_PDF = 400;
 
-interface Sach { id: string; mon: string; loai: 'SGK' | 'SGV'; tap: number; tenFile: string; soTrangPdf: number; trangDauPdf: number; soTrangCoChu: number; soTrangAiDoc: number }
+interface Sach { id: string; lop: number; trangDaCo: number[]; mon: string; loai: 'SGK' | 'SGV'; tap: number; tenFile: string; soTrangPdf: number; trangDauPdf: number; soTrangCoChu: number; soTrangAiDoc: number }
 
 export function TabKhoSach({ duocSua }: { duocSua: boolean }) {
   const { khoiLamViec } = useAuth();
@@ -52,6 +53,7 @@ export function TabKhoSach({ duocSua }: { duocSua: boolean }) {
   const luuNhom = async (sachId: string, nguon: 'CHU' | 'AI_DOC', trang: { trang: number; chu: string }[]) => {
     const r = await fetch('/api/chuong-trinh/sach/trang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sachId, nguon, trang }) }).then((x) => x.json());
     if (r.error) throw new Error(r.error);
+    return Number(r.soTrang);
   };
 
   const taiLen = async () => {
@@ -103,21 +105,21 @@ export function TabKhoSach({ duocSua }: { duocSua: boolean }) {
 
   const chayDocAnh = async () => {
     if (!anh) return;
-    const a = Math.max(1, Number(tu) || 0);
-    const b = Math.min(anh.sach.soTrangPdf, Number(den) || 0);
-    if (!a || !b || b < a) { setTb({ loai: 'loi', text: 'Thầy nhập khoảng trang trong file PDF, ví dụ từ 12 đến 30.' }); return; }
-    if (b - a + 1 > 40) { setTb({ loai: 'loi', text: 'Mỗi lần đọc tối đa 40 trang. Thầy chia nhỏ khoảng trang.' }); return; }
     try {
+      const sach = ds.find(s => s.id === anh.sach.id);
+      if (!sach || sach.lop !== khoiLamViec) throw new Error('Khối hoặc sách đã đổi. Hãy mở lại cuốn sách.');
+      const canDoc = trangCanDoc(Number(tu), Number(den), sach.soTrangPdf, sach.trangDaCo);
+      if (!canDoc.length) { setTb({loai:'ok', text:'Các trang đã có chữ. Không cần gọi AI.'}); return; }
+      if (!confirm(`Gửi ${canDoc.length} trang còn trống cho AI đọc ảnh? Có thể phát sinh chi phí. Các trang đã có chữ được giữ nguyên.`)) return;
       let xong = 0;
-      for (let p = a; p <= b; p++) {
-        setTienDo(`AI đang đọc trang ${p} (${p - a + 1}/${b - a + 1})…`);
+      for (const [i,p] of canDoc.entries()) {
+        setTienDo(`AI đang đọc trang ${p} (${i + 1}/${canDoc.length})…`);
         const ve = await anh.doc.ve(p);
-        const r = await fetch('/api/chuong-trinh/sach/doc-anh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: anh.sach.mon, anh: ve, trang: p }) }).then((x) => x.json());
+        const r = await fetch('/api/chuong-trinh/sach/doc-anh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: sach.mon, lop: sach.lop, loai: sach.loai, anh: ve, trang: p }) }).then((x) => x.json());
         if (r.error) throw new Error(`Trang ${p}: ${r.error}`);
-        await luuNhom(anh.sach.id, 'AI_DOC', [{ trang: p, chu: r.chu }]);
-        xong++;
+        if (r.chu?.trim()) xong += await luuNhom(sach.id, 'AI_DOC', [{ trang: p, chu: r.chu }]);
       }
-      setTb({ loai: 'ok', text: `AI đã đọc ${xong} trang. Chữ do AI đọc có thể sai chỗ nhỏ, thầy xem lại khi AI soạn câu.` });
+      setTb({ loai: 'ok', text: `Đã lưu chữ ${xong}/${canDoc.length} trang. Hãy đối chiếu dấu, số liệu và công thức với PDF gốc.` });
       setAnh(null);
       await nap();
     } catch (e) {
@@ -186,7 +188,7 @@ export function TabKhoSach({ duocSua }: { duocSua: boolean }) {
       {anh && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2 text-sm">
           <p className="font-semibold text-amber-900">AI đọc ảnh: {anh.sach.loai} {TEN_MON[anh.sach.mon]} tập {anh.sach.tap} ({anh.sach.soTrangPdf} trang PDF)</p>
-          <p>Chỉ đọc những trang cần dùng (bài sắp ra đề). Mỗi lần tối đa 40 trang.</p>
+          <p>Chọn tối đa 40 trang. Ứng dụng bỏ qua trang đã có chữ, kể cả khi chạy lại sau lỗi.</p>
           <div className="flex flex-wrap items-center gap-2">
             Từ trang PDF <input className={`${o} w-20`} inputMode="numeric" value={tu} onChange={(e) => setTu(e.target.value.replace(/\D/g, ''))} />
             đến <input className={`${o} w-20`} inputMode="numeric" value={den} onChange={(e) => setDen(e.target.value.replace(/\D/g, ''))} />

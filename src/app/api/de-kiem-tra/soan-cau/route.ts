@@ -3,10 +3,10 @@ import { heThongTheoLop, loiNlcAI } from '@/core/de/kiem-tra-nlc-ai';
 import { NextRequest, NextResponse } from 'next/server';
 import { goiAITheoViec, trangThaiViecAI } from '@/lib/repositories/cai-dat-ai.repository';
 import { nguCanhBaiViet, nguCanhChoCau } from '@/lib/repositories/sach.repository';
-import { nguCanhChuongTrinhDe } from '@/lib/repositories/pham-vi-de.repository';
+import { canCuChuongTrinhDe } from '@/lib/repositories/pham-vi-de.repository';
 import { TUAN_CUOI_KY, boGoiYDeViet, deSgkBiTrung, loiNhacDeViet, tuKhoaKieuBai, type NguCanhViet } from '@/core/de/de-viet-tv';
 import type { KyKiemTra } from '@/types/matrix-template';
-import { HE_THONG_SOAN_CAU_TU_SACH, docCauAISoan, loiNhacSoanCau, soYTrongCau } from '@/core/chuong-trinh/sach';
+import { canCuSach, HE_THONG_SOAN_CAU_TU_SACH, docCauAISoan, loiNhacSoanCau, soYTrongCau } from '@/core/chuong-trinh/sach';
 import { TEN_MON } from '@/core/chuong-trinh/mon';
 import { kiemTraDangBai } from '@/core/de/dang-bai';
 import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
@@ -43,7 +43,19 @@ export async function POST(req: NextRequest) {
     }
     if (!ngu.sgk.trim() && !baiDoc && !laVietTV) return NextResponse.json({ error: `Chưa có trang SGK làm căn cứ để soạn. ${ngu.thieu.filter((x) => !/không bắt buộc/.test(x)).join(' ')}`, thieu: ngu.thieu }, { status: 422 });
     const noiDungGoc = loiNhacSoanCau({ tenMon: TEN_MON[b.mon], dang: d.dang ?? null, hinhThuc: d.hinhThuc ?? 'TL', muc: d.muc ?? 1, diem: d.diem ?? 0.5, yccd: d.yccd, baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', yeuCauHinh: d.yeuCauHinh, yNho: Array.isArray(d.yNho) ? d.yNho.slice(0, 8) : null, maMon: b.mon, ky: b.ky ?? null, tuan: typeof d.tuan === 'number' ? d.tuan : null, ghiChuThay: (b.ghiChu ?? '').slice(0, 500), dangBai: (d.dangBai ?? '').slice(0, 300), khoi, cau: typeof d.cau === 'string' ? d.cau.slice(0, 10) : null, phanTV: d.phanTV ?? (laVietTV ? 'viet' : baiDoc ? 'docHieu' : null) }, ngu);
-    const chuongTrinh = await nguCanhChuongTrinhDe(b.mon, khoi, b.ky ?? null, typeof d.tuanKiemTra === 'number' ? d.tuanKiemTra : null);
+    const ct = await canCuChuongTrinhDe(b.mon, khoi, b.ky ?? null, typeof d.tuanKiemTra === 'number' ? d.tuanKiemTra : null);
+    const chuongTrinh = ct.noiDung;
+    const tuanBai = ct.tuanCuaBai(d.baiHoc ?? '');
+    if (tuanBai.length && tuanBai.every(t => t > ct.tuanDen)) {
+      return NextResponse.json({ error: `Bài này nằm ở tuần ${tuanBai.join(', ')}, sau tuần kiểm tra ${ct.tuanDen}. Xem lại đặc tả trước khi soạn.` }, { status: 422 });
+    }
+    const canCu = [
+      ct.coPpct ? `PPCT đến tuần ${ct.tuanDen}` : '',
+      tuanBai.length ? `Bài trùng tên trong PPCT ở tuần ${tuanBai.join(', ')}` : '',
+      ...canCuSach(ngu), ...(baiDoc ? ['Bài đọc của đề'] : []), ...(viet?.nguon ?? []),
+    ].filter(Boolean);
+    if (!ct.coPpct && !baiDoc) ngu.thieu.push('Chưa có PPCT để kiểm tra phạm vi bài học.');
+    else if (tuanBai.length && d.tuan && !tuanBai.includes(d.tuan)) ngu.thieu.push(`Tuần ${d.tuan} trong đặc tả khác tuần có bài trùng tên trong PPCT. Hãy đối chiếu lại.`);
     const noiDungGoc2 = chuongTrinh ? `${noiDungGoc}\n\n${chuongTrinh}` : noiDungGoc;
     const noiDung = viet
       ? `${noiDungGoc2}\n\n${loiNhacDeViet(kieuBai, viet)}`
@@ -96,7 +108,7 @@ export async function POST(req: NextRequest) {
     }
     if (!cau) return NextResponse.json({ luotAI, error: 'AI chưa trả về câu hợp lệ. Thầy bấm soạn lại.' }, { status: 422 });
     const trungCuoi = viet ? (cau.cacDe ?? [cau]).map((e) => deSgkBiTrung(e.deBai ?? '', viet!.deSgk)).find(Boolean) ?? null : null;
-    return NextResponse.json({ success: true, cau, lechDang, ...(viet ? { deSgk: viet.deSgk, nguonViet: viet.nguon, trungSgk: trungCuoi } : {}), khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: viet ? (viet.nguon.length ? [] : ['Kho SGK chưa có tiết Viết cùng kiểu bài này; AI soạn theo yêu cầu cần đạt.']) : ngu.thieu, coSgv: !!ngu.sgv, luotAI, model: luotAI.at(-1)?.ten ?? tt.model });
+    return NextResponse.json({ success: true, cau, lechDang, nguon: canCu, ...(viet ? { deSgk: viet.deSgk, nguonViet: viet.nguon, trungSgk: trungCuoi } : {}), khoang: ngu.khoang, trangDaDung: ngu.trangSgkCoChu, thieu: viet ? (viet.nguon.length ? [] : ['Kho SGK chưa có tiết Viết cùng kiểu bài này; AI soạn theo yêu cầu cần đạt.']) : ngu.thieu, coSgv: !!ngu.sgv, luotAI, model: luotAI.at(-1)?.ten ?? tt.model });
   } catch (e) {
     return NextResponse.json({ luotAI, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

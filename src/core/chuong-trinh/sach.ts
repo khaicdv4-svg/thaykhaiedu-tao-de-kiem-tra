@@ -18,7 +18,7 @@ export const TOI_DA_KY_TU_TRANG = 2600;
 
 /** "tr. 45", "tr. 45–46", "trang 45 - 47", "45" → [tu, den]. Không đọc được thì null. */
 export function phanTichTrangSgk(s: string | null | undefined): [number, number] | null {
-  const m = /(\d{1,3})(?:\s*(?:–|-|—|đến|->)\s*(\d{1,3}))?/i.exec((s ?? '').replace(/\./g, ' '));
+  const m = /(\d{1,3})(?:\s*(?:–|-|—|đến|->)\s*(\d{1,3}))?/i.exec((s ?? '').replace(/tập\s*(?:[12]|I{1,2})\b/giu, '').replace(/\./g, ' '));
   if (!m) return null;
   const a = Number(m[1]);
   const b = m[2] ? Number(m[2]) : a;
@@ -43,9 +43,12 @@ export function khoangTrangCuaCau(p: { baiHoc: string; trangSgk: string; tuan: n
     const khop = [...theoTap.entries()].find(([, ds]) => p.tuan !== null && ds.some((d) => d.tuan === p.tuan));
     tap = (khop ?? [...theoTap.entries()][0])[0];
   }
+  const ghiTap = /tập\s*(1|2|II|I)\b/iu.exec(p.trangSgk)?.[1]?.toUpperCase();
+  if (ghiTap) tap = ghiTap === '2' || ghiTap === 'II' ? 2 : 1;
   if (ghi) return { tap, tu: ghi[0], den: Math.min(ghi[1], ghi[0] + TOI_DA_TRANG_MOT_CAU - 1), nguon: 'DAC_TA' };
   if (!dongBai.length || tap === null) return null;
   const cua = dongBai.filter((d) => d.tap === tap);
+  if (!cua.length) return null;
   const tu = Math.min(...cua.map((d) => d.trang));
   const sau = mucLuc.filter((m) => m.tap === tap && m.baiSo > Number(n)).map((m) => m.trang).filter((t) => t > tu);
   const den = sau.length ? Math.min(...sau) - 1 : tu + 3;
@@ -78,12 +81,14 @@ export interface BaiSgkChu { soBai: string; ten: string; trangTu: number; trangD
 export const TOI_DA_BAI_SGK = 3;
 export const GHI_CHU_OCR = 'Chữ SGK ở đây do máy quét đọc từ ảnh, chưa được kiểm; phân số, công thức, bảng và hình có thể bị thiếu hoặc sai. Không suy đoán phần thiếu.';
 
+export function baiTrongKhoang(bais: BaiSgkChu[], tu: number, den: number) {
+  return bais.filter(b => b.noiDung.trim() && b.trangTu > 0 && b.trangTu <= den && b.trangDen >= tu)
+    .sort((a, b) => a.trangTu - b.trangTu).slice(0, TOI_DA_BAI_SGK);
+}
+
 /** Chữ SGK theo từng bài (kho SGK chung), chọn các bài giao với khoảng trang [tu, den], tối đa 3 bài. */
 export function gopBaiSgk(bais: BaiSgkChu[], tu: number, den: number, gioiHan = TOI_DA_KY_TU_TRANG): string {
-  return bais
-    .filter((b) => b.noiDung.trim() && b.trangTu <= den && b.trangDen >= tu)
-    .sort((a, b) => a.trangTu - b.trangTu)
-    .slice(0, TOI_DA_BAI_SGK)
+  return baiTrongKhoang(bais, tu, den)
     .map((b) => `[SGK ${b.soBai ? `Bài ${b.soBai} ` : ''}${b.ten}, tr. ${b.trangTu}–${b.trangDen}]\n${b.noiDung.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, gioiHan)}`)
     .join('\n\n');
 }
@@ -93,11 +98,19 @@ export function gopBaiSgk(bais: BaiSgkChu[], tu: number, den: number, gioiHan = 
  * Ưu tiên khớp đúng số bài; nếu không có số bài thì khớp theo tên bài đã chuẩn hóa.
  */
 export function locBaiSgkTheoTen(bais: BaiSgkChu[], baiHoc: string): BaiSgkChu[] {
-  const coChu = bais.filter((b) => b.noiDung.trim());
+  const coChu = bais.filter((b) => b.noiDung.trim() && b.trangTu > 0 && b.trangDen >= b.trangTu);
   const n = soBai(baiHoc);
   if (n) {
     const khopSo = coChu.filter((b) => b.soBai === n);
-    if (khopSo.length) return khopSo.slice(0, TOI_DA_BAI_SGK);
+    const tenCan = chuanHoaTen(baiHoc.replace(/^\s*bài\s*\d+\s*[.:\-–]?\s*/i, ''));
+    if (khopSo.length && tenCan.length < 3) return khopSo.slice(0, TOI_DA_BAI_SGK);
+    if (khopSo.length) {
+      const ds = khopSo.filter(b => {
+        const t = chuanHoaTen(b.ten.replace(/^\s*bài\s*\d+\s*[.:\-–]?\s*/i, ''));
+        return t.length >= 3 && (t.includes(tenCan) || tenCan.includes(t));
+      });
+      return ds.slice(0, TOI_DA_BAI_SGK);
+    }
   }
   const ten = chuanHoaTen(baiHoc.replace(/^\s*bài\s*\d+\s*[.:\-–]?\s*/i, ''));
   if (ten.length < 3) return [];
@@ -106,7 +119,7 @@ export function locBaiSgkTheoTen(bais: BaiSgkChu[], baiHoc: string): BaiSgkChu[]
   return coChu
     .filter((b) => {
       const t = chuanHoaTen(b.ten);
-      return t.includes(ten) || ten.includes(t);
+      return t.length >= 3 && (t.includes(ten) || ten.includes(t));
     })
     .slice(0, TOI_DA_BAI_SGK);
 }
@@ -116,6 +129,10 @@ export interface NguCanhSach {
   sgv: string;
   khoang: KhoangTrang | null;
   trangSgkCoChu: number[];
+  trangSgv?: number[];
+  sgkOcr?: boolean;
+  sgvOcr?: boolean;
+  baiChung?: string[];
   thieu: string[];
 }
 
@@ -338,4 +355,24 @@ export function gioiHanTheoNguon(kq: KetQuaDoiChieu, ngu: Pick<NguCanhSach, 'sgk
     chepNguyenSach: 'khong_du_can_cu',
     nhanXet: ['Thiếu nội dung SGK để kiểm tra trùng lặp. Hãy bổ sung trang sách hoặc kiểm tra thủ công.', ...kq.nhanXet],
   };
+}
+
+/** Chỉ nêu nguồn được đưa vào yêu cầu. Đoạn chữ của một bài không xác minh từng trang. */
+export function canCuSach(s: NguCanhSach): string[] {
+  const ds: string[] = [];
+  if (s.sgk.trim()) {
+    if (s.baiChung?.length) ds.push('SGK chung, theo bài (chưa xác minh từng trang) • ' + s.baiChung.join(' / '));
+    else if (s.trangSgkCoChu.length) ds.push('SGK có chữ ở trang ' + s.trangSgkCoChu.join(', '));
+    if (s.sgkOcr) ds.push('SGK đọc từ ảnh, cần kiểm tra bản gốc');
+  }
+  if (s.sgv.trim() && s.trangSgv?.length) ds.push('SGV trang ' + s.trangSgv.join(', ') + (s.sgvOcr ? ' (OCR, cần kiểm tra bản gốc)' : ''));
+  return ds;
+}
+
+export function trangCanDoc(tu: number, den: number, tong: number, daCo: number[]) {
+  if (![tu,den,tong].every(Number.isInteger) || tu < 1 || den < tu || den > tong)
+    throw new Error('Nhập đúng trang đầu và cuối trong phạm vi tệp PDF.');
+  if (den - tu >= 40) throw new Error('Mỗi lần đọc tối đa 40 trang.');
+  const co = new Set(daCo);
+  return Array.from({ length: den - tu + 1 }, (_,i) => i + tu).filter(p => !co.has(p));
 }

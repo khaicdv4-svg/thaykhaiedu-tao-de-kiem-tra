@@ -519,11 +519,11 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     kh ? `SGK${kh.tap ? ` tập ${kh.tap}` : ''} tr. ${kh.tu}${kh.den > kh.tu ? `–${kh.den}` : ''}${co?.length ? `, có chữ ${co.length} trang` : ', chưa xác minh từng trang'}` : undefined;
   const soanTuSach = async (c: CauDe) => {
     setSach((g) => ({ ...g, [c.khoa]: { dang: 'soan' } }));
-    const r = await goiCoPhi<{ cau?: NonNullable<KetQuaSach['soan']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/soan-cau', {
+    const r = await goiCoPhi<{ nguon?: string[]; cau?: NonNullable<KetQuaSach['soan']>; khoang?: { tap: number | null; tu: number; den: number }; trangDaDung?: number[]; thieu?: string[] }>('/api/de-kiem-tra/soan-cau', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mon: maMon, ky, dong: dongDacTaCua(c), ghiChu: ghiChuRieng(c) }),
     });
     if (!r.ok || !r.j.cau) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa soạn được.', thieu: r.j.thieu } })); return; }
-    setSach((g) => ({ ...g, [c.khoa]: { soan: r.j.cau, thieu: r.j.thieu, trang: moTaTrang(r.j.khoang, r.j.trangDaDung) } }));
+    setSach((g) => ({ ...g, [c.khoa]: { soan: r.j.cau, thieu: r.j.thieu, trang: r.j.nguon?.join(' · ') || moTaTrang(r.j.khoang, r.j.trangDaDung) } }));
   };
   // Chỉ hiện kết quả của đúng đề, đặc tả, bài đọc và nội dung đã gửi.
   const dauCau = (c: CauDe, ban: DeKiemTra | null) => JSON.stringify([
@@ -545,7 +545,7 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ giaiDocLap: docLap, mon: maMon, ky, dong: dongDacTaCua(c), cau: { coHinh: !!c.hinh?.length || !!c.yeuCauHinh, anh: guiHinh ? c.hinh?.map(h => h.anh) : undefined, deBai: c.deBai, luaChon: c.luaChon, dapAn: c.dapAn, huongDanCham: c.huongDanCham }, ...((laCauDocHieu(c) || dongDacTaCua(c).phanTV === 'docHieu') && ban?.tiengViet?.baiDocHieu?.noiDung?.trim() ? { baiDoc: ban.tiengViet.baiDocHieu } : {}) }),
     });
     if (!r.ok || !r.j.ketQua) { nhan({ loi: r.j.error ?? 'AI chưa đối chiếu được.', thieu: r.j.thieu }); return null; }
-    nhan({ doi: r.j.ketQua, thieu: r.j.thieu, trang: [...(r.j.nguon ?? []), r.j.nguon?.includes('SGK') ? moTaTrang(r.j.khoang, undefined) : null].filter(Boolean).join(' · ') });
+    nhan({ doi: r.j.ketQua, thieu: r.j.thieu, trang: r.j.nguon?.join(' · ') });
     return r.j.ketQua;
   };
   // Rà soát cả đề trước khi xuất: đối chiếu SGK mọi câu (3 câu một lượt), gom với lỗi ma trận và cảnh báo chất lượng
@@ -1493,6 +1493,19 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
                       {raSoatDang ? `Đang đối chiếu ${raSoatDang.xong}/${raSoatDang.tong} câu` : raSoatDe.chuaDoiChieu === raSoatDe.tong ? 'Phản biện cả đề' : 'Đối chiếu lại cả đề'}
                     </button>
                   </div>
+                  <details className="rounded-lg border border-slate-200 bg-white p-3 text-slate-800">
+                    <summary className="cursor-pointer font-medium">Nguồn và yêu cầu cần đạt từng câu</summary>
+                    {de.cau.map(c => {
+                      const d = dongDacTaCua(c);
+                      const k = sach[c.khoa];
+                      return <div key={c.khoa} className="mt-2 border-t pt-2 text-sm break-words">
+                        <b>{nhanCau(c)}</b> · {d.baiHoc || 'Chưa ghi bài học'} · {d.tuan ? `Tuần ${d.tuan}` : 'Chưa ghi tuần'}
+                        {d.trangSgk && ` · Trang theo đặc tả: ${d.trangSgk}`}
+                        <div>{c.yccd || 'Chưa có yêu cầu cần đạt'}</div>
+                        <div className="text-xs text-slate-600">{k?.doi ? k.trang || 'Chưa có thông tin nguồn' : k?.loi || 'Chưa đối chiếu trong phiên này'}</div>
+                      </div>;
+                    })}
+                  </details>
                   {raSoatDe.danhSach.length > 0 && (
                     <ul className="space-y-2">
                       {raSoatDe.danhSach.map((v) => (

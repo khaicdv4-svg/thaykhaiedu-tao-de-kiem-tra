@@ -39,3 +39,28 @@ describe('locBaiSgkTheoTen', () => {
     expect(locBaiSgkTheoTen(ds, 'Bài 14. Làm tròn số')).toEqual([]);
   });
 });
+
+import { khoangTrangCuaCau, trangCanDoc, canCuSach } from '@/core/chuong-trinh/sach';
+describe('Đối chiếu nguồn và đọc ảnh bổ sung', () => {
+  it.each(['Tập 2, tr. 35–37', 'Tập II trang 35-37'])('phân biệt tập với trang %s', trangSgk => {
+    expect(khoangTrangCuaCau({ baiHoc:'Phép chia', tuan:21, trangSgk },[])).toMatchObject({tap:2, tu:35, den:37});
+  });
+  it('không chọn bài trùng số nhưng khác tên', () => {
+    expect(locBaiSgkTheoTen([{...bai('5',1,2),ten:'Phép nhân'}], 'Bài 5. Phép chia')).toEqual([]);
+  });
+  it('không lấy bài trống tên khi tìm bằng chữ', () => {
+    expect(locBaiSgkTheoTen([{...bai('5',1,2),ten:''}], 'Phép chia')).toEqual([]);
+  });
+  it('chỉ đọc trang còn trống', () => {
+    expect(trangCanDoc(2,6,10,[1,2,4,5])).toEqual([3,6]);
+    expect(trangCanDoc(2,3,10,[2,3])).toEqual([]);
+  });
+  it.each([[0,2],[1,41],[7,6],[1,51]])('từ chối phạm vi %i–%i', (a,b) => {
+    expect(()=>trangCanDoc(a,b,50,[])).toThrow();
+  });
+  it('không ghi nhận SGV khi đã ẩn đáp án', () => {
+    const s = { sgk:'abc',sgv:'xyz',trangSgv:[9],sgvOcr:true,trangSgkCoChu:[2,4],khoang:null,thieu:[] };
+    expect(canCuSach(s).join()).toContain('SGV trang 9');
+    expect(canCuSach({...s,sgv:''}).join()).not.toContain('SGV');
+  });
+});

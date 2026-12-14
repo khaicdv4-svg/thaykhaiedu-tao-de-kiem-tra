@@ -175,3 +175,14 @@ it('loại lời giải trong SGV khỏi lượt độc lập và ghi nguồn đ
   await goi({ dong: { ...dong, dang: null, hinhThuc: 'TL' } });
   expect(mock.goi.mock.calls[1][1].noiDung).toContain('Lời giải riêng trong SGV');
 });
+
+it('nguồn chữ OCR chưa kiểm không được đánh dấu đạt', async () => {
+  mock.sach.mockResolvedValue({ sgk: 'Phép cộng', sgkOcr: true, baiChung: ['Phép cộng (tr. 5–7)'], sgv: '', thieu: [], trangSgkCoChu: [] });
+  const r = await goi();
+  expect(r.muc).toBe('CAN_XEM');
+  expect(r.nguon.join()).toContain('chưa xác minh từng trang');
+});
+it('không công nhận đủ nguồn khi sót trang', async () => {
+  mock.sach.mockResolvedValue({ sgk: 'Phép cộng', khoang:{tu:5,den:7}, sgv:'', thieu:[], trangSgkCoChu:[5,7] });
+  expect((await goi()).muc).toBe('CHUA_DU_CAN_CU');
+});

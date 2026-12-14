@@ -6,7 +6,7 @@ import { chiDanPhanBien, phanBien } from '@/core/de/phan-bien';
 import { TOI_DA_HINH_MOT_CAU, TOI_DA_KY_TU_MOT_HINH, TOI_DA_KY_TU_HINH_CA_DE } from '@/core/de/de';
 import type { YeuCauAI } from '@/lib/ai/goi-ai';
 import { canCuChuongTrinhDe } from '@/lib/repositories/pham-vi-de.repository';
-import { HE_THONG_DOI_CHIEU_DOC_HIEU, HE_THONG_DOI_CHIEU_SACH, gioiHanTheoNguon, docKetQuaDoiChieu, loiNhacDoiChieu } from '@/core/chuong-trinh/sach';
+import { canCuSach, type NguCanhSach, HE_THONG_DOI_CHIEU_DOC_HIEU, HE_THONG_DOI_CHIEU_SACH, gioiHanTheoNguon, docKetQuaDoiChieu, loiNhacDoiChieu } from '@/core/chuong-trinh/sach';
 import { TEN_MON } from '@/core/chuong-trinh/mon';
 import { layKhoiLamViec } from '@/lib/khoi-lam-viec.server';
 
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     const baiDoc = laDocHieu && b.baiDoc?.noiDung?.trim() ? b.baiDoc : null;
     if (laDocHieu && !baiDoc) return NextResponse.json({ error: 'Đề chưa có bài đọc hiểu nên chưa đối chiếu được câu đọc hiểu.' }, { status: 422 });
 
-    const sach = baiDoc
+    const sach: NguCanhSach = baiDoc
       ? { sgk: '', sgv: '', khoang: null, trangSgkCoChu: [] as number[], thieu: [] as string[] }
       : await nguCanhChoCau(b.mon, khoi, { baiHoc: d.baiHoc ?? '', trangSgk: d.trangSgk ?? '', tuan: typeof d.tuan === 'number' ? d.tuan : null });
     const ct = baiDoc ? null : await canCuChuongTrinhDe(b.mon, khoi, b.ky ?? null, d.tuanKiemTra);
@@ -98,7 +98,11 @@ export async function POST(req: NextRequest) {
     } else if (tuanBai.length && d.tuan && !tuanBai.includes(d.tuan)) {
       ketQua.canXem.push(`Đặc tả ghi tuần ${d.tuan}. ${moc}.`);
     }
+    if (ngu.sgkOcr || (ngu.sgv && ngu.sgvOcr)) ketQua.canXem.push('Có nguồn OCR chưa kiểm chứng. Đối chiếu chữ, số và hình với sách gốc.');
+    if (ngu.khoang && ngu.trangSgkCoChu.length && ngu.trangSgkCoChu.length < ngu.khoang.den - ngu.khoang.tu + 1)
+      ketQua.thieu.push('Chưa đọc đủ trang SGK của câu.');
     const nguon = [
+      ...canCuSach(ngu),
       anDapAn ? 'Giải độc lập (ẩn đáp án, hướng dẫn chấm và SGV)' : 'Đối chiếu kèm đáp án',
       moc,
       baiDoc ? 'Bài đọc của đề' : '',

@@ -117,3 +117,11 @@ it('thử lại sau JSON lỗi, giữ chi phí cả hai lượt', async () => {
   expect(r.luotAI).toHaveLength(2);
   expect(r.luotAI[0].usd + r.luotAI[1].usd).toBeCloseTo(0.0004,8);
 });
+
+it('dừng trước khi gọi AI khi bài chỉ được dạy sau tuần kiểm tra',async () => {
+  const dong = {...taoKhung(4).dong[0], tuanKiemTra:1};
+  const r = await soan(req({dong}));
+  expect(r.status).toBe(422);
+  expect((await r.json()).error).toContain('sau tuần kiểm tra');
+  expect(m.goi).not.toHaveBeenCalled();
+});

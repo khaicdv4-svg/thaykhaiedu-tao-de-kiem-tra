@@ -6,7 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { canQuyenSua } from '@/lib/repositories/quyen-nap';
 import { dsMucLucSgk } from '@/lib/repositories/chuong-trinh.repository';
 import { ganNguCanhViet, type MucSgkViet, type NguCanhViet } from '@/core/de/de-viet-tv';
-import { chonTrangSgv, gopBaiSgk, gopTrang, GHI_CHU_OCR, locBaiSgkTheoTen, type BaiSgkChu, khoangTrangCuaCau, trangPdfTuTrangSach, type NguCanhSach, type TrangSach } from '@/core/chuong-trinh/sach';
+import { baiTrongKhoang, chonTrangSgv, gopBaiSgk, gopTrang, GHI_CHU_OCR, locBaiSgkTheoTen, type BaiSgkChu, khoangTrangCuaCau, trangPdfTuTrangSach, type NguCanhSach, type TrangSach } from '@/core/chuong-trinh/sach';
 
 const VAI_TRO_SUA = ['GROUP_LEADER', 'DEPUTY_GROUP_LEADER', 'SCHOOL_ADMIN', 'SYSTEM_ADMIN'];
 export const TOI_DA_TRANG_PDF = 400;
@@ -27,7 +27,7 @@ function loiBang(msg: string): Error {
 
 export interface SachTomTat {
   id: string; mon: string; lop: number; loai: 'SGK' | 'SGV'; tap: number; tenFile: string;
-  soTrangPdf: number; trangDauPdf: number; soTrangCoChu: number; soTrangAiDoc: number; taoLuc: string;
+  soTrangPdf: number; trangDauPdf: number; soTrangCoChu: number; soTrangAiDoc: number; trangDaCo: number[]; taoLuc: string;
 }
 
 export async function dsSach(lop = 4): Promise<SachTomTat[]> {
@@ -36,11 +36,10 @@ export async function dsSach(lop = 4): Promise<SachTomTat[]> {
   if (error) throw loiBang(`Không đọc được kho sách: ${error.message}`);
   const kq: SachTomTat[] = [];
   for (const r of (data ?? []) as any[]) {
-    const dem = async (nguon: 'CHU' | 'AI_DOC') => {
-      const { count } = await supabase.from('sach_trang').select('trang_pdf', { count: 'exact', head: true }).eq('sach_id', r.id).eq('nguon', nguon).neq('noi_dung', '');
-      return count ?? 0;
-    };
-    kq.push({ id: r.id, mon: r.ma_mon, lop: r.khoi, loai: r.loai, tap: r.tap, tenFile: r.ten_file, soTrangPdf: r.so_trang_pdf, trangDauPdf: r.trang_dau_pdf, soTrangCoChu: await dem('CHU'), soTrangAiDoc: await dem('AI_DOC'), taoLuc: r.created_at });
+    const { data: daDoc, error: loiDoc } = await supabase.from('sach_trang').select('trang_pdf, nguon').eq('sach_id', r.id).neq('noi_dung', '').limit(TOI_DA_TRANG_PDF);
+    if (loiDoc) throw loiBang(loiDoc.message);
+    const trang = (daDoc ?? []) as { trang_pdf: number; nguon: string }[];
+    kq.push({ id: r.id, mon: r.ma_mon, lop: r.khoi, loai: r.loai, tap: r.tap, tenFile: r.ten_file, soTrangPdf: r.so_trang_pdf, trangDauPdf: r.trang_dau_pdf, trangDaCo: trang.map(t => t.trang_pdf), soTrangCoChu: trang.filter(t => t.nguon === 'CHU').length, soTrangAiDoc: trang.filter(t => t.nguon === 'AI_DOC').length, taoLuc: r.created_at });
   }
   return kq;
 }
@@ -72,6 +71,17 @@ export async function luuTrangSach(sachId: string, trangs: { trang: number; chu:
     if (!Number.isInteger(t.trang) || t.trang < 1 || t.trang > (s.so_trang_pdf as number)) throw new Error(`Trang ${t.trang} nằm ngoài file PDF.`);
     return { sach_id: sachId, organization_id: orgId, trang_pdf: t.trang, noi_dung: String(t.chu ?? '').slice(0, TOI_DA_KY_TU_MOT_TRANG), nguon };
   });
+  if (nguon === 'AI_DOC') {
+    let soTrang = 0;
+    for (const h of hang) {
+      if (!h.noi_dung.trim()) continue;
+      const { data, error } = await supabase.from('sach_trang').update({ noi_dung: h.noi_dung, nguon })
+        .match({ sach_id: sachId, organization_id: orgId, trang_pdf: h.trang_pdf, noi_dung: '' }).select('trang_pdf');
+      if (error) throw loiBang(error.message);
+      soTrang += data?.length ?? 0;
+    }
+    return { soTrang };
+  }
   const { error } = await supabase.from('sach_trang').upsert(hang, { onConflict: 'sach_id,trang_pdf' });
   if (error) throw loiBang(`Không lưu được trang: ${error.message}`);
   return { soTrang: hang.length };
@@ -84,13 +94,13 @@ export async function xoaSach(id: string): Promise<void> {
   if (error) throw loiBang(`Không xóa được sách: ${error.message}`);
 }
 
-async function trangCuaSach(supabase: any, sachId: string, tuPdf?: number, denPdf?: number): Promise<{ trangPdf: number; noiDung: string }[]> {
-  let q = supabase.from('sach_trang').select('trang_pdf, noi_dung').eq('sach_id', sachId).neq('noi_dung', '').order('trang_pdf');
+async function trangCuaSach(supabase: any, sachId: string, tuPdf?: number, denPdf?: number): Promise<{ trangPdf: number; noiDung: string; ocr: boolean }[]> {
+  let q = supabase.from('sach_trang').select('trang_pdf, noi_dung, nguon').eq('sach_id', sachId).neq('noi_dung', '').order('trang_pdf');
   if (tuPdf !== undefined) q = q.gte('trang_pdf', tuPdf);
   if (denPdf !== undefined) q = q.lte('trang_pdf', denPdf);
   const { data, error } = await q.limit(400);
   if (error) throw loiBang(error.message);
-  return ((data ?? []) as any[]).map((r) => ({ trangPdf: r.trang_pdf as number, noiDung: r.noi_dung as string }));
+  return ((data ?? []) as any[]).map((r) => ({ trangPdf: r.trang_pdf as number, noiDung: r.noi_dung as string, ocr: r.nguon === 'AI_DOC' }));
 }
 
 /** Mã môn của Xưởng → tiền tố mã môn trong kho SGK chung (PPCT HUB). */
@@ -139,7 +149,10 @@ async function docSectionsKhoChung(
     p_den: den ?? null,
   });
   if (!rpcErr) {
-    return { rows: ((rpcData ?? []) as DongSectionKhoChung[]).slice(0, gioiHan) };
+    if (rpcData?.length || tap === null) return { rows: ((rpcData ?? []) as DongSectionKhoChung[]).slice(0, gioiHan) };
+    // Sách cả năm có volume NULL, RPC cũ chỉ tìm theo số tập.
+    const caNam = await docSectionsKhoChung(supabase, subject, lop, null, tu, den, gioiHan);
+    return { ...caNam, rows: caNam.rows.filter(r => r.volume === null) };
   }
   if (!laLoiThieuRpc(rpcErr.message)) {
     return { rows: [], loi: `Lỗi đọc kho SGK chung: ${rpcErr.message}` };
@@ -151,7 +164,7 @@ async function docSectionsKhoChung(
     .eq('subject_id', subject)
     .eq('grade', lop)
     .neq('status', 'NGUNG_DUNG');
-  if (tap !== null) qBook = qBook.eq('volume', tap);
+  if (tap !== null) qBook = qBook.or(`volume.eq.${tap},volume.is.null`);
   const { data: sach, error: eBook } = await qBook.order('volume');
   if (eBook) return { rows: [], loi: `Không đọc được danh mục SGK kho chung: ${eBook.message}` };
   const dsSach = (sach ?? []) as { id: string; volume: number | null; status?: string }[];
@@ -243,7 +256,7 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
 
   if (!khoang) thieu.push('Chưa xác định được trang SGK của câu: ô "Trang SGK" trong đặc tả để trống và mục lục không có bài này. Thầy điền trang SGK ở bước 3.');
   const tap = khoang?.tap ?? ((dong.tuan ?? 0) > 18 ? 2 : 1);
-  const sgk = sach.find((s) => s.loai === 'SGK' && s.tap === tap) ?? (sach.filter((s) => s.loai === 'SGK').length === 1 ? sach.find((s) => s.loai === 'SGK') : undefined);
+  const sgk = sach.find((s) => s.loai === 'SGK' && s.tap === tap) ?? (!['TOAN','TIENG_VIET'].includes(mon) && sach.filter((s) => s.loai === 'SGK').length === 1 ? sach.find((s) => s.loai === 'SGK') : undefined);
   if (khoang) {
     if (!sgk) thieu.push(`Chưa tải SGK tập ${tap} của môn này lên Kho sách.`);
     else {
@@ -251,21 +264,23 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
       const den = trangPdfTuTrangSach(khoang.den, sgk.trang_dau_pdf);
       const t = await trangCuaSach(supabase, sgk.id, tu, den);
       const trangs: TrangSach[] = t.map((x) => ({ trang: x.trangPdf - sgk.trang_dau_pdf + 1, noiDung: x.noiDung }));
+      rong.sgkOcr = t.some(x => x.ocr);
       rong.sgk = gopTrang('SGK', trangs);
       rong.trangSgkCoChu = trangs.filter(x => x.noiDung.trim()).map((x) => x.trang);
       if (!trangs.length) thieu.push(`SGK tr. ${khoang.tu}–${khoang.den} chưa có chữ (PDF ảnh quét chưa được đọc hoặc trang nằm ngoài file). Thầy kiểm tra "Trang số 1 của sách" khi tải lên, hoặc cho AI đọc các trang này.`);
       else if (trangs.length < khoang.den - khoang.tu + 1) thieu.push(`Chỉ có chữ của ${trangs.length}/${khoang.den - khoang.tu + 1} trang SGK trong khoảng tr. ${khoang.tu}–${khoang.den}.`);
     }
   }
+  const tapChung = ['KHOA_HOC', 'LS_DL', 'CONG_NGHE'].includes(mon) ? null : tap;
+  const nhanBai = (b: BaiSgkChu) => `${b.ten} (tr. ${b.trangTu}–${b.trangDen})`;
   if (khoang && !rong.sgk) {
-    let kqChung = await baiSgkKhoChung(supabase, mon, lop, tap, khoang.tu, khoang.den);
-    if (!kqChung.loi && !kqChung.bai.length && khoang.tap === null) {
-      kqChung = await baiSgkKhoChung(supabase, mon, lop, tap === 1 ? 2 : 1, khoang.tu, khoang.den);
-    }
+    const kqChung = await baiSgkKhoChung(supabase, mon, lop, tapChung, khoang.tu, khoang.den);
     if (kqChung.loi) thieu.push(kqChung.loi);
     const chu = gopBaiSgk(kqChung.bai, khoang.tu, khoang.den);
     if (chu) {
       rong.sgk = chu;
+      rong.sgkOcr = true;
+      rong.baiChung = baiTrongKhoang(kqChung.bai, khoang.tu, khoang.den).map(nhanBai);
       const i = thieu.findIndex((x) => x.startsWith(`SGK tr. ${khoang.tu}`) || x.startsWith(`Chưa tải SGK tập ${tap}`));
       if (i >= 0) thieu.splice(i, 1);
       thieu.push(GHI_CHU_OCR);
@@ -274,7 +289,7 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
     }
   }
   if (!khoang && !rong.sgk && dong.baiHoc.trim()) {
-    const tapUuTien = dong.tuan !== null ? tap : null;
+    const tapUuTien = dong.tuan !== null ? tapChung : null;
     const kqTen = await timBaiSgkKhoChungTheoTen(supabase, mon, lop, tapUuTien, dong.baiHoc);
     if (kqTen.loi) thieu.push(kqTen.loi);
     if (kqTen.bai.length) {
@@ -285,6 +300,8 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
       const chu = gopBaiSgk(kqTen.bai, tu, den);
       if (chu) {
         rong.sgk = chu;
+        rong.sgkOcr = true;
+        rong.baiChung = baiTrongKhoang(kqTen.bai, tu, den).map(nhanBai);
         rong.khoang = { tap: kqTen.tapTimThay, tu, den, nguon: 'MUC_LUC' };
         const i = thieu.findIndex((x) => x.startsWith('Chưa xác định được trang SGK'));
         if (i >= 0) thieu.splice(i, 1);
@@ -294,16 +311,19 @@ export async function nguCanhChoCau(mon: string, lop: number, dong: { baiHoc: st
       thieu.push(`Kho SGK chung (PPCT HUB) chưa có dữ liệu chữ cho bài "${dong.baiHoc}" (môn ${mon} lớp ${lop}).`);
     }
   }
-  const sgvSach = sach.find((s) => s.loai === 'SGV' && s.tap === tap) ?? sach.find((s) => s.loai === 'SGV');
-  if (!sgvSach) thieu.push('Chưa tải SGV của môn này lên Kho sách (không bắt buộc).');
+  const sgvSach = sach.find((s) => s.loai === 'SGV' && s.tap === tap) ?? (mon === 'TIENG_VIET' ? undefined : sach.find((s) => s.loai === 'SGV'));
+  if (!sgvSach) thieu.push(`Chưa có SGV phù hợp cho môn này, tập ${tap} (không bắt buộc).`);
   else if (dong.baiHoc.trim()) {
     const t = await trangCuaSach(supabase, sgvSach.id);
     const trangs: TrangSach[] = t.map((x) => ({ trang: x.trangPdf - sgvSach.trang_dau_pdf + 1, noiDung: x.noiDung }));
     const chon = chonTrangSgv(trangs, dong.baiHoc);
     rong.sgv = gopTrang('SGV', chon);
+    rong.trangSgv = chon.filter(x => x.noiDung.trim()).map(x => x.trang);
+    rong.sgvOcr = t.some(x => x.ocr && chon.some(y => y.trang === x.trangPdf - sgvSach.trang_dau_pdf + 1));
     if (!t.some(x => x.noiDung.trim())) thieu.push('SGV đã tải lên nhưng chưa có văn bản. Hãy đọc chữ từ PDF trong Kho sách nếu cần đối chiếu SGV.');
     else if (!chon.length) thieu.push('Không tìm thấy trang SGV nhắc tên bài này.');
   }
+  if (rong.sgkOcr && !thieu.includes(GHI_CHU_OCR)) thieu.push(GHI_CHU_OCR);
   return rong;
 }
 
