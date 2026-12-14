@@ -525,6 +525,11 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
     if (!r.ok || !r.j.cau) { setSach((g) => ({ ...g, [c.khoa]: { loi: r.j.error ?? 'AI chưa soạn được.', thieu: r.j.thieu } })); return; }
     setSach((g) => ({ ...g, [c.khoa]: { soan: r.j.cau, thieu: r.j.thieu, trang: r.j.nguon?.join(' · ') || moTaTrang(r.j.khoang, r.j.trangDaDung) } }));
   };
+  // Vòng lặp kết xuất gọi dauCau ngay khi có kết quả đối chiếu đầu tiên.
+  const laCauDocHieu = (c: CauDe) => {
+    const d = dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa);
+    return maMon === 'TIENG_VIET' && /đọc hiểu/i.test(`${d?.baiKiemTra ?? ''} ${d?.phan ?? ''}`);
+  };
   // Chỉ hiện kết quả của đúng đề, đặc tả, bài đọc và nội dung đã gửi.
   const dauCau = (c: CauDe, ban: DeKiemTra | null) => JSON.stringify([
     khoiLamViec, maMon, ky, dacTaBan?.id, dacTaBan?.phienBan, dongDacTaCua(c),
@@ -653,10 +658,6 @@ export function TaoDeView({ nhung }: { nhung?: NhungTV } = {}) {
 
   /** Tạo đề: AI soạn mọi câu còn trống theo đặc tả (bài, trang SGK, YCCĐ, mức, dạng, điểm), điền thẳng vào đề rồi lưu bản nháp. */
   const [taoDeAI, setTaoDeAI] = useState<{ dang: boolean; xong: number; tong: number; loi: string[] } | null>(null);
-  const laCauDocHieu = (c: CauDe) => {
-    const d = dacTaBan?.duLieu.dong.find((r) => r.khoa === c.khoa);
-    return maMon === 'TIENG_VIET' && /đọc hiểu/i.test(`${d?.baiKiemTra ?? ''} ${d?.phan ?? ''}`);
-  };
   const taoDeBangAI = async (vietLaiTatCa = false, tuyChon: { giuCheDo?: boolean; ban?: DeKiemTra } = {}): Promise<DeKiemTra | null> => {
     const de = tuyChon.ban ?? deRef.current;
     if (!de || !dacTaBan || taoDeAI?.dang) return null;

@@ -53,3 +53,10 @@ describe('Thanh hành động bước 4 (Tạo đề)', () => {
     expect(src).toContain('whitespace-nowrap shrink-0');
   });
 });
+
+it('Tạo đề nhanh khởi tạo hàm nhận diện đọc hiểu trước khi kết xuất kết quả đối chiếu SGK', () => {
+  const view = readFileSync('src/components/quy-trinh/TaoDeView.tsx', 'utf8');
+  const render = view.indexOf('k.dau === dauCau(c, de)');
+  expect(render).toBeGreaterThan(0);
+  expect(view.slice(0, render)).toContain('const laCauDocHieu =');
+});
