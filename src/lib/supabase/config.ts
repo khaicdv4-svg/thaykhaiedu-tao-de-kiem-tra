@@ -6,7 +6,12 @@
 
 export const supabaseConfig = {
   url: process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+  // Khóa công khai: ưu tiên khóa mới (sb_publishable_…), chưa có thì dùng tạm biến anon cũ.
+  // Next.js chỉ nhúng biến NEXT_PUBLIC_ khi viết đủ tên, nên không rút gọn hai vế này.
+  publishableKey:
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    '',
 };
 
 /**
@@ -15,9 +20,9 @@ export const supabaseConfig = {
 export function isSupabaseConfigured(): boolean {
   return (
     Boolean(supabaseConfig.url) &&
-    Boolean(supabaseConfig.anonKey) &&
+    Boolean(supabaseConfig.publishableKey) &&
     !supabaseConfig.url.includes('YOUR_SUPABASE_URL') &&
-    !supabaseConfig.anonKey.includes('YOUR_SUPABASE_ANON_KEY')
+    !supabaseConfig.publishableKey.includes('YOUR_SUPABASE_ANON_KEY')
   );
 }
 

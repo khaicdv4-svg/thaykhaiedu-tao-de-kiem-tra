@@ -20,7 +20,7 @@
 
 ```bash
 npm ci
-cp .env.example .env.local   # điền NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, AI_KHOA_BI_MAT
+cp .env.example .env.local   # điền NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, AI_KHOA_BI_MAT
 npm run dev
 ```
 

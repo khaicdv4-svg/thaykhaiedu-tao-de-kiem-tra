@@ -14,7 +14,7 @@ export async function createServerSupabaseClient() {
 
   const cookieStore = await cookies();
 
-  return createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
+  return createServerClient(supabaseConfig.url, supabaseConfig.publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();

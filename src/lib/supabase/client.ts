@@ -12,5 +12,5 @@ export function createClient() {
     return null;
   }
 
-  return createBrowserClient(supabaseConfig.url, supabaseConfig.anonKey);
+  return createBrowserClient(supabaseConfig.url, supabaseConfig.publishableKey);
 }
